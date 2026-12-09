@@ -14,6 +14,7 @@ const input=(app,dataset,value,committed=true)=>app.listeners[committed?'change'
 const activity=(app,id,checked)=>app.listeners.change({target:{dataset:{rpActivity:id},checked,matches:s=>s==='[data-rp-activity]'}});
 (async()=>{
   const generic=boot();generic.navigate('#phase/plan');assert.match(generic.get('#main').innerHTML,/general research catalogue/);assert.equal(JSON.parse(generic.storage.get('research-compass-v1')).projects.length,0);
+  let prevented=false,scrolled=false;generic.get('#rp-plan-draft').scrollIntoView=()=>{scrolled=true;};generic.listeners.click({target:{closest:s=>s==='[data-scroll]'?{dataset:{scroll:'rp-plan-draft'}}:null},preventDefault(){prevented=true;}});assert.ok(prevented&&scrolled,'Draft shortcut scrolls without triggering hash-route navigation');
   generic.clickAction('rp-pack','basic');assert.ok(current(generic).researchPlanning.selected.length);assert.equal(current(generic).done.length,0,'A pack never completes research');
   const emptyNav=boot();emptyNav.navigate('#phase/plan');emptyNav.navigate('#phase/collect');assert.equal(JSON.parse(emptyNav.storage.get('research-compass-v1')).projects.length,0,'Navigation remains free and non-mutating');
   const large=seeded({criticality:'high',size:'large'},[{name:'Originators',population:500,reachable:5,target:3},{name:'Managers',population:50,reachable:0,target:null}]);
