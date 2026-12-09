@@ -1,0 +1,53 @@
+// Research Planning decision scenarios and project portability. No external data.
+const fs=require('node:fs');
+const vm=require('node:vm');
+const assert=require('node:assert/strict');
+const harness=fs.readFileSync('check-flow.cjs','utf8').split('(async()=>{')[0];
+const sandbox={require,console,Blob,process};vm.createContext(sandbox);
+vm.runInContext(harness+'\nthis.bootPlanning=boot;',sandbox);
+const boot=sandbox.bootPlanning;
+function seeded(context={},profiles=[],extra={}){
+  return boot([['research-compass-v1',JSON.stringify({version:1,activeId:'qa',projects:[{id:'qa',context:{name:'Planning QA',stage:'plan',intent:'explore',constraint:'open',access:'direct',...context},hasContext:true,notes:{},checks:{},done:[],profiles,selectedMethods:[],methodSelection:{product:'existing'},...extra}]})]]);
+}
+const current=app=>JSON.parse(app.storage.get('research-compass-v1')).projects[0]||JSON.parse(app.session.get('research-compass-temporary-v1'));
+const input=(app,dataset,value,committed=true)=>app.listeners[committed?'change':'input']({target:{dataset,value,matches:s=>({'[data-rp-field]':'rpField','[data-rp-context]':'rpContext','[data-rp-profile]':'rpProfile','[data-rp-activity]':'rpActivity'}[s] in dataset)}});
+const activity=(app,id,checked)=>app.listeners.change({target:{dataset:{rpActivity:id},checked,matches:s=>s==='[data-rp-activity]'}});
+(async()=>{
+  const generic=boot();generic.navigate('#phase/plan');assert.match(generic.get('#main').innerHTML,/general research catalogue/);assert.equal(JSON.parse(generic.storage.get('research-compass-v1')).projects.length,0);
+  generic.clickAction('rp-pack','basic');assert.ok(current(generic).researchPlanning.selected.length);assert.equal(current(generic).done.length,0,'A pack never completes research');
+  const emptyNav=boot();emptyNav.navigate('#phase/plan');emptyNav.navigate('#phase/collect');assert.equal(JSON.parse(emptyNav.storage.get('research-compass-v1')).projects.length,0,'Navigation remains free and non-mutating');
+  const large=seeded({criticality:'high',size:'large'},[{name:'Originators',population:500,reachable:5,target:3},{name:'Managers',population:50,reachable:0,target:null}]);
+  const engine=large.context.window.ResearchPlanning,p=current(large),model=engine.recommendations(p);
+  assert.equal(model.items.find(x=>x.id==='statistics').level,'essential');assert.ok(model.items.find(x=>x.id==='surveys').level!=='optional');
+  assert.ok(engine.coverage(p).some(x=>x.includes('3 planned')));assert.ok(engine.coverage(p).some(x=>x.includes('Managers: no accessible users')));assert.ok(engine.coverage(p).some(x=>x.includes('Critical decision')));
+  assert.ok(model.packs.basic.every(x=>model.packs.recommended.includes(x)));assert.ok(model.packs.recommended.every(x=>model.packs.best.includes(x)));
+  const zero=seeded({},[{name:'Users',population:50,reachable:0,target:0}]),unknown=seeded({},[{name:'Users',population:50,reachable:null,target:null}]);
+  assert.equal(engine.facts(current(zero)).blocked,true);assert.equal(engine.facts(current(unknown)).blocked,false,'Unknown is not zero');
+  const noMaterial=seeded({intent:'evaluate'},{},{});
+  const nmp=current(noMaterial);nmp.profiles=[];nmp.methodSelection.product='new';assert.ok(engine.recommendations(nmp).items.find(x=>x.id==='usability').condition);assert.ok(!engine.recommendations(nmp).packs.recommended.includes('usability'));
+  const blocked=seeded({access:'none',constraint:'locked'},[],{methodSelection:{product:'new'}});
+  const bm=engine.recommendations(current(blocked));assert.ok(bm.packs.basic.includes('expert-review'));assert.ok(!bm.packs.basic.includes('interviews'));assert.ok(engine.coverage(current(blocked)).some(x=>x.includes('proxy-only')));
+  const evaluate=seeded({intent:'evaluate'},[],{methodSelection:{product:'prototype'}});
+  activity(evaluate,'interviews',true);assert.ok(engine.gaps(current(evaluate)).some(x=>x.id==='usability'),'Interview evidence cannot replace task-performance testing');
+  const discovery=seeded();activity(discovery,'observation',true);assert.ok(!engine.gaps(current(discovery)).some(x=>x.id==='interviews'),'Observation can cover the same direct-understanding need');
+  discovery.clickAction('rp-pack','recommended');const selected=current(discovery).researchPlanning.selected;discovery.clickAction('rp-pack','recommended');assert.deepEqual(current(discovery).researchPlanning.selected,selected,'Adding the same pack is idempotent');
+  activity(discovery,'expert-review',true);discovery.clickAction('rp-pack','basic');assert.ok(current(discovery).researchPlanning.selected.includes('expert-review'),'Packs preserve manual additions');
+  discovery.clickAction('rp-remove','interviews');assert.ok(!current(discovery).selectedMethods.includes('interviews'),'The earlier method view stays aligned');
+  const before=current(discovery).researchPlanning.selected;input(discovery,{rpContext:'criticality'},'high');assert.deepEqual(current(discovery).researchPlanning.selected,before,'Context changes never silently rewrite the cart');
+  discovery.clickAction('rp-generate');assert.match(current(discovery).researchPlanning.draft,/Research plan/);assert.equal(current(discovery).done.length,0);
+  input(discovery,{rpField:'draft'},current(discovery).researchPlanning.draft+'\nCustom text <keep> & verify',false);
+  input(discovery,{rpField:'client'},'Decision maker',false);input(discovery,{rpField:'date'},'2026-12-09',false);discovery.clickAction('rp-validate');assert.equal(engine.approved(current(discovery)),true);
+  discovery.navigate('#phase/plan');assert.match(discovery.get('#main').innerHTML,/&lt;keep&gt; &amp; verify/);
+  input(discovery,{rpContext:'size'},'large');assert.equal(engine.approved(current(discovery)),false);assert.match(discovery.get('#main').innerHTML,/approval needs review|approval details|approval needs|approval needs review/i);
+  const keptDraft=current(discovery).researchPlanning.draft;discovery.clickAction('rp-validate');assert.equal(engine.approved(current(discovery)),false);assert.equal(current(discovery).researchPlanning.draft,keptDraft);
+  discovery.clickAction('rp-confirm-draft');discovery.clickAction('rp-validate');assert.equal(engine.approved(current(discovery)),true,'An explicit updated-draft review enables fresh validation');
+  discovery.clickAction('rp-download');const plan=await discovery.downloads.at(-1).text();assert.match(plan,/Status: Client validated/);assert.match(plan,/Current evidence limitations/);
+  discovery.get('#downloadBackup').events.click();const backup=await discovery.downloads.at(-1).text();assert.equal(JSON.parse(backup).version,4);
+  const restored=boot();await restored.get('#importFile').events.change({target:{files:[{size:backup.length,text:async()=>backup}],value:'planning.json'}});
+  assert.deepEqual(current(restored).researchPlanning,current(discovery).researchPlanning);assert.equal(current(restored).context.criticality,'high');assert.equal(engine.approved(current(restored)),true,'Validation remains valid across a project round-trip');
+  const reloaded=boot(discovery.storage);assert.deepEqual(current(reloaded).researchPlanning.selected,current(discovery).researchPlanning.selected);
+  const failed=seeded();failed.navigate('#phase/plan');failed.setStorageWritable(false);failed.clickAction('rp-pack','best');failed.setStorageWritable(true);failed.navigate('#phase/plan');assert.match(failed.get('#main').innerHTML,/Your plan starts here/,'A failed save rolls back the cart');
+  const earlier=seeded({},[],{selectedMethods:['interviews','existing-evidence']});earlier.navigate('#phase/plan');assert.match(earlier.get('#main').innerHTML,/Research plan <span class="rp-count">2/,'Older method selections are reused');
+  for(const id of ['interviews','observation','usability','surveys','existing-evidence','expert-review','sampling'])assert.ok(earlier.context.window.RESEARCH_GUIDES.some(x=>x.id===id));
+  console.log('PASS: generic entry, pack editing, actual task coverage, critical/large/blocked scenarios, access 0 versus unknown, missing material, preserved choices, draft edits, explicit client approval, stale approval, failed-save rollback, legacy selections and JSON v4 round-trip.');
+})().catch(err=>{console.error(err);process.exit(1);});

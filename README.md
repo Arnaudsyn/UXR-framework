@@ -16,6 +16,14 @@ See [technical validation](validation/README.md) for regression and baseline dia
 
 The current review rebuild gives Home, Readiness and Kickoff a minimal entry flow. Resource menu items remain titles; older guide/template routes are retained for existing links. Readiness and Kickoff use milestones and contextual activities, while later stages retain their earlier layouts.
 
+### Research Planning MVP (review branch)
+
+The Planning stage now reuses project context and framing material to suggest Basic, Recommended and Best activity packs. Designers can add/remove activities, see why each is useful and review uncovered needs, access limitations and prerequisites. Pack additions preserve manual selections. Selecting work never marks it executed.
+
+An editable plan draft includes activities, recommended depth, profiles/counts, measurement, recruitment and timing prompts, inherited framing and current limitations. Client review and explicit validation are separate from draft generation; material changes require review. The previous draft can be restored. Detailed activity protocols and automated reporting are outside this MVP.
+
+Project exports now use JSON version 4; versions 1–3 remain importable. Older apps cannot import the new envelope. The portable HTML includes the builder. Run `node check-planning.cjs` alongside the existing checks. This branch is not a production deployment, and browser layout verification is still pending.
+
 - Kickoff includes a facilitator-owned framing board with editable cards, pointer/keyboard movement, connections, section/story views, optional timers and Markdown summaries. The earlier form canvas and activity notes remain available for explicit reuse.
 - Constrained entry and low-confidence framing share one alignment → standard/limited/stop flow. A mandate may be drafted as an email or presentation outline; only recorded client/sponsor validation completes its activity. Later material edits request review and preserve earlier mandate drafts.
 - Project JSON exports use version 3 for the board, links, route history and mandate versions; imports accept versions 1, 2 and 3. Older versions of the app cannot read the new envelope. Temporary exploration, saved projects and shared context fields work across the rebuilt stages.
@@ -93,10 +101,12 @@ Run the existing state and rendering checks with Node.js:
 ```sh
 node --check docs/app.js
 node --check docs/kickoff.js
+node --check docs/planning.js
 node --check docs/content.js
 node --check docs/knowledge.js
 node build-standalone.cjs
 node check-flow.cjs
+node check-planning.cjs
 ```
 
 The checks cover stage / activity rendering, conditional homepage order, visible completion, context routing, escaped user content, saved notes, workshop capture, actual file export / import in a fresh session, invalid-import handling, problem choices and custom-issue restoration, context-driven objectives and nested guide hierarchy, guide and template links, method prerequisites, stage-scoped advice, saved template drafts and resource search. They do not verify browser layout or end-to-end accessibility.
