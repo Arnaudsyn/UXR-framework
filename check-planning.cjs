@@ -15,6 +15,9 @@ const activity=(app,id,checked)=>app.listeners.change({target:{dataset:{rpActivi
 (async()=>{
   const generic=boot();generic.navigate('#phase/plan');assert.match(generic.get('#main').innerHTML,/general research catalogue/);assert.equal(JSON.parse(generic.storage.get('research-compass-v1')).projects.length,0);
   let prevented=false,scrolled=false;generic.get('#rp-plan-draft').scrollIntoView=()=>{scrolled=true;};generic.listeners.click({target:{closest:s=>s==='[data-scroll]'?{dataset:{scroll:'rp-plan-draft'}}:null},preventDefault(){prevented=true;}});assert.ok(prevented&&scrolled,'Draft shortcut scrolls without triggering hash-route navigation');
+  assert.doesNotMatch(generic.get('#main').innerHTML,/Choose a starting pack|Evidence gaps &amp; limitations/);
+  generic.clickAction('rp-pack','basic');assert.equal(generic.session.has('research-compass-temporary-v1'),false,'No generic pack is applied');
+  input(generic,{rpContext:'intent'},'explore');assert.match(generic.get('#main').innerHTML,/Choose a starting pack/);
   generic.clickAction('rp-pack','basic');assert.ok(current(generic).researchPlanning.selected.length);assert.equal(current(generic).done.length,0,'A pack never completes research');
   const emptyNav=boot();emptyNav.navigate('#phase/plan');emptyNav.navigate('#phase/collect');assert.equal(JSON.parse(emptyNav.storage.get('research-compass-v1')).projects.length,0,'Navigation remains free and non-mutating');
   const large=seeded({criticality:'high',size:'large'},[{name:'Originators',population:500,reachable:5,target:3},{name:'Managers',population:50,reachable:0,target:null}]);
@@ -22,6 +25,29 @@ const activity=(app,id,checked)=>app.listeners.change({target:{dataset:{rpActivi
   assert.equal(model.items.find(x=>x.id==='statistics').level,'essential');assert.ok(model.items.find(x=>x.id==='surveys').level!=='optional');
   assert.ok(engine.coverage(p).some(x=>x.includes('3 planned')));assert.ok(engine.coverage(p).some(x=>x.includes('Managers: no accessible users')));assert.ok(engine.coverage(p).some(x=>x.includes('Critical decision')));
   assert.ok(model.packs.basic.every(x=>model.packs.recommended.includes(x)));assert.ok(model.packs.recommended.every(x=>model.packs.best.includes(x)));
+  activity(large,'surveys',true);
+  const survey=engine.sampling(current(large)).rows.find(row=>row.id==='surveys');
+  assert.deepEqual(Array.from(survey.groups,group=>group.target),[81,34],'Precision example adjusts for the population of each planned estimate');
+  assert.match(survey.groups[0].guidance,/below this target/);
+  assert.ok(engine.sampling(current(large)).notes.some(note=>note.includes('30+')));
+  const effortApp=seeded({intent:'explore'},[{name:'Users',population:40,reachable:30,target:12}]);
+  activity(effortApp,'interviews',true);
+  assert.equal(engine.effort(current(effortApp)).hours,29,'Default effort sums activity, meetings and readout');
+  effortApp.clickAction('rp-effort');
+  assert.equal(effortApp.get('#rp-effort-dialog').open,true);
+  assert.match(effortApp.get('#rp-effort-form').innerHTML,/Calculation and formulas/);
+  const form=effortApp.get('#rp-effort-form');
+  form.values={dayHours:'8',meetings:'3',meetingPeople:'2','fixed-interviews':'8','depth-interviews':'focused','perUnit-interviews':'2','units-interviews':'10'};
+  form.events.submit({preventDefault(){},currentTarget:form});
+  const estimate=engine.effort(current(effortApp));
+  assert.equal(estimate.hours,35);
+  assert.equal(estimate.days,4.375);
+  assert.equal(estimate.partial,false);
+  effortApp.clickAction('rp-generate');
+  assert.match(current(effortApp).researchPlanning.draft,/8 h × 0\.75 \+ 10 × 2 h = 26 h/);
+  effortApp.clickAction('rp-method','interviews');
+  assert.equal(effortApp.get('#rp-method-dialog').open,true);
+  assert.match(effortApp.get('#rp-method-body').innerHTML,/When and how to use it/);
   const zero=seeded({},[{name:'Users',population:50,reachable:0,target:0}]),unknown=seeded({},[{name:'Users',population:50,reachable:null,target:null}]);
   assert.equal(engine.facts(current(zero)).blocked,true);assert.equal(engine.facts(current(unknown)).blocked,false,'Unknown is not zero');
   const noMaterial=seeded({intent:'evaluate'},{},{});
@@ -48,7 +74,7 @@ const activity=(app,id,checked)=>app.listeners.change({target:{dataset:{rpActivi
   assert.deepEqual(current(restored).researchPlanning,current(discovery).researchPlanning);assert.equal(current(restored).context.criticality,'high');assert.equal(engine.approved(current(restored)),true,'Validation remains valid across a project round-trip');
   const reloaded=boot(discovery.storage);assert.deepEqual(current(reloaded).researchPlanning.selected,current(discovery).researchPlanning.selected);
   const failed=seeded();failed.navigate('#phase/plan');failed.setStorageWritable(false);failed.clickAction('rp-pack','best');failed.setStorageWritable(true);failed.navigate('#phase/plan');assert.match(failed.get('#main').innerHTML,/Your plan starts here/,'A failed save rolls back the cart');
-  const earlier=seeded({},[],{selectedMethods:['interviews','existing-evidence']});earlier.navigate('#phase/plan');assert.match(earlier.get('#main').innerHTML,/Research plan <span class="rp-count">2/,'Older method selections are reused');
+  const earlier=seeded({},[],{selectedMethods:['interviews','existing-evidence']});earlier.navigate('#phase/plan');assert.match(earlier.get('#main').innerHTML,/Your selection <span class="rp-count">2/,'Older method selections are reused');
   for(const id of ['interviews','observation','usability','surveys','existing-evidence','expert-review','sampling'])assert.ok(earlier.context.window.RESEARCH_GUIDES.some(x=>x.id===id));
   console.log('PASS: generic entry, pack editing, actual task coverage, critical/large/blocked scenarios, access 0 versus unknown, missing material, preserved choices, draft edits, explicit client approval, stale approval, failed-save rollback, legacy selections and JSON v4 round-trip.');
 })().catch(err=>{console.error(err);process.exit(1);});

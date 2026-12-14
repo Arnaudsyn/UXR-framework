@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
-function boot(existing, now, existingSession) {
+function boot(existing, now, existingSession, setup) {
   const listeners = {}, elements = new Map(), storage = new Map(existing || []), downloads = [];
   const session = new Map(existingSession || []);
   let storageWritable=true;
@@ -22,6 +22,7 @@ function boot(existing, now, existingSession) {
   const window={addEventListener:(e,fn)=>listeners[e]=fn,scrollTo(){}};
   const ClockDate=now?class extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return new Date(now).getTime();}}:Date;
   const context={sessionStorage:{getItem:k=>session.get(k),setItem:(k,v)=>{if(!storageWritable)throw Error('Storage unavailable');session.set(k,v);},removeItem:k=>session.delete(k)},window,document,location:{hash:'#overview'},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>{if(!storageWritable)throw Error('Storage unavailable');storage.set(k,v);}},setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){},Date:ClockDate,Math,JSON,Blob,URL:{createObjectURL:blob=>{downloads.push(blob);return 'blob:test';},revokeObjectURL(){}},console,FormData:class {constructor(form){this.entries=Object.entries(form.values||{}).flatMap(([k,v])=>Array.isArray(v)?v.map(x=>[k,x]):[[k,v]]);}getAll(k){return this.entries.filter(x=>x[0]===k).map(x=>x[1]);}get(k){return this.getAll(k)[0]??null;}[Symbol.iterator](){return this.entries[Symbol.iterator]();}}};
+  setup?.({context,get});
   vm.createContext(context);
   vm.runInContext(fs.readFileSync('docs/content.js','utf8'),context);
   vm.runInContext(fs.readFileSync('docs/knowledge.js','utf8'),context);
@@ -35,6 +36,45 @@ function boot(existing, now, existingSession) {
 }
 (async()=>{
   assert.doesNotMatch(fs.readFileSync('research-compass.html','utf8'),/<(?:link[^>]*href|script[^>]*src)="(?:styles\.css|planning\.css|planning\.js|app\.js|knowledge\.js|kickoff\.js)/,'Standalone copy inlines versioned application assets');
+  const release=JSON.parse(fs.readFileSync('docs/version.json','utf8'));
+  const hosted=fs.readFileSync('docs/index.html','utf8'),portable=fs.readFileSync('research-compass.html','utf8');
+  assert.ok(hosted.includes(`data-version="${release.version}" data-version-manifest="version.json"`));
+  assert.ok(hosted.includes(`datetime="${release.updated}"`));
+  assert.ok(portable.includes(`datetime="${release.updated}"`));
+  assert.match(hosted,/Last updated <time datetime="[^"]+">[^<]+ at \d{2}:\d{2} CES?T<\/time>/);
+  assert.doesNotMatch(portable,/data-version-manifest="version.json"/);
+  let releaseTime=0,nextVersion='0.3.4',poll,requestCount=0,reloads=0;
+  const updateApp=boot(undefined,undefined,undefined,({context,get})=>{
+    get('#appRelease').dataset={version:'0.3.5',versionManifest:'version.json'};
+    get('#appUpdate').hidden=true;
+    context.Date=class extends Date{static now(){return releaseTime;}};
+    context.location.protocol='https:';
+    context.location.reload=()=>{reloads++;};
+    context.AbortSignal=AbortSignal;
+    context.window.setInterval=(callback,interval)=>{assert.equal(interval,300000);poll=callback;};
+    context.fetch=async (url,options)=>{
+      assert.equal(url,'version.json');
+      assert.equal(options.cache,'no-store');
+      requestCount++;
+      return {ok:true,json:async()=>({version:nextVersion})};
+    };
+  });
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requestCount,1);
+  assert.equal(updateApp.get('#appUpdate').hidden,true,'An older manifest does not trigger a reload notice');
+  releaseTime=300000;
+  nextVersion='0.3.6';
+  updateApp.context.document.hidden=true;
+  await poll();
+  assert.equal(requestCount,1);
+  updateApp.context.document.hidden=false;
+  await updateApp.listeners.visibilitychange();
+  assert.equal(requestCount,2);
+  assert.equal(updateApp.get('#appUpdate').hidden,false);
+  assert.match(updateApp.get('#appUpdateMessage').textContent,/v0\.3\.6 is available/);
+  assert.equal(reloads,0);
+  updateApp.get('#appUpdateReload').events.click();
+  assert.equal(reloads,1,'Reload is an explicit action');
   const app=boot(),html=()=>app.get('#main').innerHTML;
   assert.match(html(),/Good research starts/);
   assert.ok(html().indexOf('id="quickTitle"')<html().indexOf('id="journeyTitle"'),'The editorial shortcuts immediately precede the global journey');
@@ -62,7 +102,7 @@ function boot(existing, now, existingSession) {
   const phases=app.context.window.PHASES,activities=app.context.window.ACTIVITIES;
   assert.equal(phases.length,7);assert.equal(activities.length,20);
   assert.equal(new Set(activities.map(a=>a.id)).size,activities.length);
-  for(const phase of phases){app.navigate('#phase/'+phase.id);if(phase.id==='plan'){assert.match(html(),/Choose a starting pack/);assert.match(html(),/Build your evidence mix/);assert.match(html(),/Your research plan draft/);continue;}assert.ok(html().includes(phase.name));assert.match(html(),/Objectives for this stage/);if(phase.id==='kickoff'){assert.match(html(),/Build or review the project frame/);assert.doesNotMatch(html(),/Leave with/);continue;}if(phase.id==='readiness'){assert.match(html(),/Prepare the UX intervention/);assert.match(html(),/Assess project readiness/);assert.doesNotMatch(html(),/Leave with|Guides for this objective/);continue;}assert.match(html(),/Guides for this objective/);assert.doesNotMatch(html(),/<h2>Guides<|<h2>Templates<|href="#template\//,'Stages nest guides under objectives and leave templates inside guides');assert.ok(html().indexOf('Objectives for this stage')<html().indexOf('<h2>Activities<'));}
+  for(const phase of phases){app.navigate('#phase/'+phase.id);if(phase.id==='plan'){assert.doesNotMatch(html(),/Choose a starting pack/);assert.match(html(),/Choose a research intent/);assert.match(html(),/Build your evidence mix/);assert.match(html(),/Your research plan draft/);continue;}assert.ok(html().includes(phase.name));assert.match(html(),/Objectives for this stage/);if(phase.id==='kickoff'){assert.match(html(),/Build or review the project frame/);assert.doesNotMatch(html(),/Leave with/);continue;}if(phase.id==='readiness'){assert.match(html(),/Prepare the UX intervention/);assert.match(html(),/Assess project readiness/);assert.doesNotMatch(html(),/Leave with|Guides for this objective/);continue;}assert.match(html(),/Guides for this objective/);assert.doesNotMatch(html(),/<h2>Guides<|<h2>Templates<|href="#template\//,'Stages nest guides under objectives and leave templates inside guides');assert.ok(html().indexOf('Objectives for this stage')<html().indexOf('<h2>Activities<'));}
   for(const activity of activities){if(activity.phase==='kickoff')continue;app.navigate('#activity/'+activity.id);assert.ok(html().includes(activity.title));app.clickTab('run');assert.ok(html().includes(activity.steps[0][0]));app.clickTab('capture');assert.ok(html().includes(activity.fields[0][1]));}
   const guides=app.context.window.RESEARCH_GUIDES,templates=app.context.window.RESEARCH_TEMPLATES,difficulties=app.context.window.RESEARCH_DIFFICULTIES;
   assert.equal(guides.length,13);assert.equal(templates.length,13);assert.equal(difficulties.length,13);

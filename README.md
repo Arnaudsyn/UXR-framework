@@ -8,7 +8,7 @@ The [UXR - Framework Notion workspace](https://app.notion.com/p/40bda503184980b9
 
 [Notion](https://app.notion.com/p/40bda503184980b99270ef9032fc8df8) fait référence pour le pilotage, les parcours/fonctionnalités bilingues, décisions, spécifications et backlog. GitHub conserve le prototype, ses outils et vérifications. Les originaux historiques ont été migrés dans Notion ; l’historique Git est conservé.
 
-The application remains v0.3.4. Migration of documentation does not implement planned v0.5 behaviour.
+The prototype build is v0.3.5. The v0.3.4 audit remains available as a historical baseline.
 
 See [technical validation](validation/README.md) for regression and baseline diagnostic checks.
 
@@ -21,6 +21,8 @@ The current review rebuild gives Home, Readiness and Kickoff a minimal entry flo
 The Planning stage now reuses project context and framing material to suggest Basic, Recommended and Best activity packs. Designers can add/remove activities, see why each is useful and review uncovered needs, access limitations and prerequisites. Pack additions preserve manual selections. Selecting work never marks it executed.
 
 An editable plan draft includes activities, recommended depth, profiles/counts, measurement, recruitment and timing prompts, inherited framing and current limitations. Client review and explicit validation are separate from draft generation; material changes require review. The previous draft can be restored. Detailed activity protocols and automated reporting are outside this MVP.
+
+Planning shows a generic activity catalogue until the designer chooses a research intent. Packs explain their scope and the inputs driving them. The draft includes participant guidance and a person-day estimate with editable rates, volumes, meetings and readouts. Rates are starter assumptions for the team to review.
 
 Project exports now use JSON version 4; versions 1–3 remain importable. Older apps cannot import the new envelope. The portable HTML includes the builder. Run `node check-planning.cjs` alongside the existing checks. This branch is not a production deployment, and browser layout verification is still pending.
 
@@ -60,6 +62,8 @@ Save the settings. GitHub will publish the contents of `docs/`. Publishing from 
 https://arnaudsyn.github.io/UXR-framework/
 
 That address becomes usable after Pages is enabled and the first deployment succeeds. Subsequent changes to `docs/` on `main` are published automatically. There is no installation or build step. Asset paths are relative so the site works under the repository's URL path.
+
+When preparing a release, update the version and UTC timestamp in `docs/version.json` and run `node build-standalone.cjs`. The build shows the release date and time in the Europe/Paris time zone and stamps asset URLs. The hosted app checks the manifest every five minutes while visible and offers a reload when a newer build is available. The portable copy shows its build details and works offline.
 
 See [GitHub's publishing-source documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
