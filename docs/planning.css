@@ -76,3 +76,20 @@
 .rp-sprint{border-radius:8px;padding:14px;margin:0 0 18px}
 .rp-review dd,.rp-context dd{white-space:pre-line;overflow-wrap:anywhere}
 .rp-card-bottom .button{white-space:normal}
+
+.rp-change{grid-column:1/-1;min-width:0}
+.rp-change>label{display:block;font-weight:600}
+.rp-change>select{display:block;width:100%;margin-top:7px;min-width:0}
+.rp-change ul{padding:0 0 0 18px;font-size:.92rem;line-height:1.55;color:#48574f;margin:10px 0 0}
+.rp-change li+li{margin-top:4px}
+.rp-page .rp-profile{display:block;min-width:0;margin:0}
+.rp-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:12px 0}
+.rp-counts label{display:flex;flex-direction:column;gap:6px;min-width:0}
+.rp-counts input[type=number]{margin:0;width:100%;min-width:0}
+.rp-counts input[readonly]{background:#f3f5f2;color:#56605b}
+.rp-counts small,.rp-assessment small{color:#54635d;font-weight:400;line-height:1.4;font-size:.87rem}
+.rp-counts label.rp-unknown{display:flex;flex-direction:row;align-items:center;margin-top:8px;cursor:pointer;font-size:.9rem}
+.rp-counts .rp-unknown input[type=checkbox]{width:17px;height:17px;accent-color:#22644d;margin:0;flex-shrink:0}
+.rp-assessment{display:grid;gap:4px;padding:12px 14px;background:#eff6f2;color:#234c38;border-radius:8px;line-height:1.45;font-size:.94rem;margin:10px 0}
+.rp-assessment.review{background:#fff5e5;color:#754315}
+@media(max-width:600px){.rp-counts{grid-template-columns:1fr}.rp-counts label{font-size:.92rem}}

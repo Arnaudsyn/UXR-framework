@@ -8,7 +8,7 @@ The [UXR - Framework Notion workspace](https://app.notion.com/p/40bda503184980b9
 
 [Notion](https://app.notion.com/p/40bda503184980b99270ef9032fc8df8) fait référence pour le pilotage, les parcours/fonctionnalités bilingues, décisions, spécifications et backlog. GitHub conserve le prototype, ses outils et vérifications. Les originaux historiques ont été migrés dans Notion ; l’historique Git est conservé.
 
-The prototype build is v0.3.6. The v0.3.4 audit remains available as a historical baseline.
+The prototype build is v0.3.7. The v0.3.4 audit remains available as a historical baseline.
 
 See [technical validation](validation/README.md) for regression and baseline diagnostic checks.
 
@@ -23,6 +23,8 @@ The Planning stage now reuses project context and framing material to suggest Ba
 An editable plan draft includes activities, profiles/counts, measurement, recruitment and timing prompts, inherited framing and current limitations. Client review and explicit validation are separate from draft generation; material changes require review. The previous draft can be restored. Detailed activity protocols and automated reporting are outside this MVP.
 
 Project context and Planning share the project area, tasks, available material, decision and research questions. Multiple tasks can inform a pack. The main task guides stages that use a single objective. Without a task the catalogue stays neutral. Coverage links lead to visible, advisory gaps, limitations and recommendations.
+
+Each group records full population and availability. Unknown, unanswered and zero availability remain distinct. Compass suggests 10 qualitative participants per group or 12 for high-stakes decisions, capped by population. For a single percentage it gives an illustrative 95% confidence, ±10 percentage point example assuming simple random sampling. These planning defaults require Guild review. Available numbers cap automatic workload estimates. Earlier saved targets and explicit effort overrides remain available.
 
 Effort is estimated in person-days. Depth only adjusts preparation and analysis. Each activity is rounded up to a quarter-day after including participant volume. Meetings and presentations are rounded as separate totals. Rates are starting assumptions for team review.
 
@@ -43,7 +45,7 @@ Project backups use JSON version 5 and accept versions 1–5. Older apps cannot 
 - Twenty practical activities with preparation guidance, agendas, questions and expected outputs.
 - Direct navigation and activity search, with every section available immediately.
 - Eight common product problems to select, plus up to ten custom problems. Problem choices inform stage objectives, suggest relevant methods and highlight activities; custom wording stays as context and is framed before selecting methods. Existing manual method choices are retained.
-- Repeatable persona / profile groups with separate group-size, reachable and planned participant / response counts. Counts inform coverage warnings without certifying a quantitative sample.
+- Repeatable persona / profile groups with separate full population and available counts. Compass estimates the count per activity and flags gaps in access.
 - A finish date and provisional weekday timeline from the current stage through sharing, with time reserved for analysis. Dates and profile counts are included in project backups and Markdown exports.
 - A short project-context form carried into each activity, with rule-based starting-point suggestions.
 - Standard and constrained project routes, explicit evidence limitations and decision checkpoints.

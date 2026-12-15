@@ -96,7 +96,7 @@
   const effortRowFields = {
     fixed:dayRate('Preparation and analysis'),
     perUnit:dayRate('Per participant or response'),
-    units:{label:'Planned participants or responses',min:0,max:1000000000,step:1}
+    units:{label:'Participants or responses for this estimate',min:0,max:1000000000,step:1}
   };
   function convertRates(raw){
     if(!raw||raw.unit==='days')return raw;
@@ -230,19 +230,23 @@
   function coverage(p,{includeUserAccess=true}={}) {
     const f=facts(p),out=[];
     if(includeUserAccess&&f.blocked)out.push('Access is unavailable or proxy-only. Agree on a way to reach users and record what you cannot verify yet.');
-    if(includeUserAccess&&f.unknownAccess)out.push('User access is not confirmed. Participant targets remain provisional.');
-    for(const pr of includeUserAccess?f.profiles:[]) {
-      const reachable=count(pr.reachable),planned=count(pr.target),population=count(pr.population);
-      if(reachable!==null&&population!==null&&reachable>population)out.push(`${pr.name}: accessible users exceed the recorded population; check the counts.`);
-      if(planned!==null&&reachable!==null&&planned>reachable)out.push(`${pr.name}: the planned count (${planned}) exceeds current access (${reachable}). Confirm recruitment or adapt the scope.`);
-      if(planned!==null&&population!==null&&planned>population)out.push(`${pr.name}: planned participants exceed the recorded population.`);
-      if(reachable===0)out.push(`${pr.name}: no accessible users. This segment remains uncovered unless access changes.`);
-      else if((planned!==null&&planned>0&&planned<10)||(planned===null&&reachable!==null&&reachable>0&&reachable<10))out.push(`${pr.name}: limited user evidence (${planned??reachable} ${planned!==null?'planned':'accessible'}${population!==null?' of '+population:''}). Focus on critical tasks; findings do not establish prevalence or performance across the wider audience.${population!==null&&(planned??reachable)>=population?' Even full population coverage leaves task and scenario coverage to review.':''}`);
-      if(planned===0)out.push(`${pr.name}: zero participants are planned; this group has no planned direct-user coverage.`);
+    if(includeUserAccess&&f.unknownAccess&&!f.blocked)out.push('User access is not confirmed. Participant targets remain provisional.');
+    let needsReview=f.blocked;
+    if(includeUserAccess)for(const pr of f.profiles){
+      const assessment=groupSummary(p,pr);
+      if(assessment.issue&&assessment.risk&&(!f.blocked||pr.reachable===0||pr.population===0))out.push(`${pr.name}: ${assessment.issue}`);
+      if(assessment.risk)needsReview=true;
+      if(pr.target!=null&&pr.target>0&&pr.target<10&&pr.target!==pr.population)
+        out.push(`${pr.name}: ${pr.target} planned in the earlier project. Check which tasks and roles this covers.`);
+      if(pr.target!=null&&pr.reachable!=null&&pr.target>pr.reachable)
+        out.push(`${pr.name}: the saved target exceeds the number available. Review recruitment or use the suggested estimate.`);
+      if(pr.target!=null&&pr.population!=null&&pr.target>pr.population)
+        out.push(`${pr.name}: the saved target exceeds the full population.`);
+      if(pr.target===0)out.push(`${pr.name}: the previous plan included no participants from this group.`);
     }
     if(f.short)out.push(f.deadline<0?'The recorded finish date has passed. Revise timing or explicitly narrow this plan.':'The decision is within two weeks. Packs favour focused work; confirm recruitment and reserve time for analysis and restitution.');
     if(f.constrained)out.push('A constrained approach is recorded. Prioritise the decision still open and retain the agreed evidence limitations.');
-    if(includeUserAccess&&f.high&&(f.blocked||out.some(x=>x.includes('limited user evidence'))))out.push('Critical decision with limited user evidence: strongly recommend Lead / UXR review of the remaining risk before relying on this plan.');
+    if(includeUserAccess&&f.high&&needsReview)out.push('Critical decision. Check with the UXR Guild which roles or situations could be missing before relying on the results.');
     const route=p.kickoff?.routeDecision==='stop'?'stop':p.readiness?.decision;
     if(['hold','stop'].includes(route))out.push('This intervention is recorded as paused or stopped. Planning remains available; editing this page does not reopen it.');
     return out;
@@ -252,33 +256,72 @@
     const unadjusted=1.96**2*0.25/0.1**2;
     return Math.ceil(population>0?unadjusted/(1+(unadjusted-1)/population):unadjusted);
   }
+  const availability=pr=>count(pr.reachable)??(pr.availabilityUnknown?'Unknown':'Not entered');
+  const percentExample='This example estimates one percentage with random sampling, 95% confidence and a margin of ±10 percentage points. Check who is missing. Comparing groups requires a separate calculation.';
+  function participantEstimate(f,pr,quantitative){
+    const population=count(pr.population),reachable=count(pr.reachable);
+    const base=quantitative?precisionTarget(population):f.high?12:10;
+    const target=population===null?base:Math.min(population,base);
+    const saved=count(pr.target);
+    const invalid=population!==null&&reachable!==null&&reachable>population;
+    const blocked=f.blocked||reachable===0;
+    const available=blocked?0:invalid?null:reachable;
+    const feasible=available===null?target:Math.min(available,target);
+    // Keep an earlier team's explicit plan until they switch to automatic estimates.
+    const planned=saved??feasible;
+    const guidance=population===0?'Check whether this group is in scope.':
+      quantitative?'Illustrative target for one percentage.':
+      target===population?'Invite the whole group if possible.':
+      f.high?'Start with 12 to cover more situations for this important decision.':
+      'Start with 10 to explore the main tasks and roles.';
+    const caution=saved!==null&&saved<target?' The saved count is below this target.':
+      planned>=3&&planned<=5&&planned<target&&!quantitative?' Treat these sessions as exploratory.':'';
+    return {name:pr.name,planned,target,reachable,population,availabilityUnknown:pr.availabilityUnknown,available,saved,invalid,quantitative,guidance:guidance+caution};
+  }
+  function groupSummary(p,pr){
+    const f=facts(p),selected=selection(p),types=new Set();
+    for(const a of catalogue.filter(a=>a.users&&selected.includes(a.id)))
+      types.add(a.id==='surveys'||(a.id==='usability'&&f.goals.includes('measure')));
+    // Before an activity is selected the brief is only a provisional guide.
+    if(!types.size&&!selected.length){
+      if(f.goals.some(g=>g==='explore'||g==='evaluate'))types.add(false);
+      if(f.goals.includes('measure'))types.add(true);
+    }
+    const estimates=[...types].map(q=>participantEstimate(f,pr,q));
+    const {population,reachable,invalid}=participantEstimate(f,pr,false);
+    const activityNames=selected.filter(id=>catalogue.some(a=>a.id===id&&a.users));
+    const label=estimates.map(g=>{
+      const metric=g.quantitative?(activityNames.length===1&&activityNames[0]==='surveys'?'completed survey responses':'completed responses or tasks'):'people per round';
+      return g.quantitative?`${g.target} ${metric} to estimate a percentage`:
+        `${g.target} ${g.target===1?'person per round':metric} of interviews, observation or testing`;
+    }).join(' · ');
+    const short=estimates.filter(g=>g.available!==null&&g.available<g.target);
+    const limitedEarly=f.high&&!selected.length&&!types.size&&!f.goals.length&&reachable!=null&&reachable<12&&population!==reachable;
+    let issue='';
+    if(invalid)issue='More people are available than the full population. Check both numbers.';
+    else if(population===0)issue='The full population is zero. Check whether this group is in scope.';
+    else if(reachable===0)issue='No one is available for research. Find another way to reach this group.';
+    else if(f.blocked)issue='Direct access is blocked. Confirm how to involve this group.';
+    else if(reachable===null)issue=pr.availabilityUnknown?'Availability is unknown. Confirm access before recruiting.':'Availability has not been entered.';
+    else if(limitedEarly)
+      issue='Limited access. Check which roles are available before choosing an activity.';
+    else if(short.length)issue=`Limited access. ${reachable} available, ${short.map(g=>`${g.target-reachable} short of the ${g.target} suggested for ${g.quantitative?'a percentage estimate':'sessions with users'}`).join(' and ')}.`;
+    else if(estimates.length&&population===reachable&&population<=12)issue='The whole group is available. Check which roles and tasks are covered.';
+    const risk=invalid||population===0||reachable===0||f.blocked||reachable===null||short.length>0||limitedEarly;
+    return {label:label||(selected.length?'No participant sessions selected.':'Choose a task or activity to get a suggestion.'),
+      quantitative:types.has(true),risk,issue,critical:f.high&&risk};
+  }
   function sampling(p) {
-    const f=facts(p),chosen=catalogue.filter(a=>selection(p).includes(a.id));
-    const quantitative=chosen.some(a=>['surveys','analytics','statistics'].includes(a.id))||(f.goals.includes('measure')&&chosen.some(a=>a.id==='usability'));
-    const precision=quantitative&&(f.high||f.large);
-    const profiles=f.profiles.length?f.profiles:[{name:'Audience to confirm',population:null,reachable:null,target:null}];
-    const rows=chosen.filter(a=>a.users).map(a=>{
-      const quantitativeActivity=a.id==='surveys'||(a.id==='usability'&&f.goals.includes('measure'));
-      const groups=profiles.map(pr=>{
-        const population=count(pr.population),reachable=count(pr.reachable),planned=count(pr.target);
-        const smallGroup=population!==null&&population<=10;
-        const target=smallGroup?population:quantitativeActivity?(precision?precisionTarget(population):null):10;
-        const guidance=smallGroup
-          ? population===0?'Recheck the recorded zero population.':'Aim to invite the whole group.'
-          : quantitativeActivity?target===null?'Define the measure and sampling design before setting a target.':`Illustrative precision target: ${target} completed ${a.id==='surveys'?'responses':'sessions'}.`
-          : 'Start with 10–12 across the priority tasks for this group.';
-        const limit=target!==null&&reachable!==null&&reachable<target?` Current access: ${reachable}.`:'';
-        const caution=quantitativeActivity&&planned!==null&&target!==null&&planned<target?' The planned count is below this target.'
-          :!quantitativeActivity&&planned>=3&&planned<=5&&(!smallGroup||planned<population)?' Treat 3–5 sessions as exploratory.':'';
-        return {name:pr.name,planned,target,reachable,population,guidance:guidance+limit+caution};
-      });
-      return {id:a.id,title:a.title,groups};
+    const f=facts(p),chosen=catalogue.filter(a=>a.users&&selection(p).includes(a.id));
+    const rows=chosen.map(a=>{
+      const quantitative=a.id==='surveys'||(a.id==='usability'&&f.goals.includes('measure'));
+      const groups=f.profiles.map(pr=>participantEstimate(f,pr,quantitative));
+      if(!groups.length)groups.push({name:'User group to confirm',planned:null,target:null,guidance:'Add a user group to calculate an estimate.'});
+      return {id:a.id,title:a.title,groups,quantitative};
     });
     const notes=[];
-    if(precision)notes.push('Ask UXR to review the research claim, who the sample should represent, how to cover key segments, and precision for an estimate or power for a comparison.');
-    if(quantitative&&f.large&&profiles.some(pr=>pr.population==null||pr.reachable==null||pr.reachable<pr.population||pr.target<pr.population))notes.push('For large projects where you cannot reach everyone, use 30+ completed responses as an initial planning benchmark. Use the study design to set the actual target.');
-    if(precision)notes.push('Precision example for one proportion: n₀ = 1.96² × 0.5 × (1 − 0.5) ÷ 0.10². For a known population N, n = round up(n₀ ÷ (1 + (n₀ − 1) ÷ N)); with unknown N, round up n₀. Assumes simple random sampling, 95% confidence and ±10 percentage points. Check recruitment and coverage separately.');
-    if(quantitative&&!precision)notes.push('For a population estimate or comparison, agree recruitment, segment coverage and the required precision or power.');
+    if(rows.length&&rows.some(r=>r.quantitative))notes.push(percentExample);
+    if(rows.length&&f.high)notes.push('For an important decision, review the tasks, roles and recruitment approach with the UXR Guild.');
     return {rows,notes};
   }
   function effort(p,model=recommendations(p),sample=sampling(p)) {
@@ -308,7 +351,7 @@
   function signature(p) {const c=p.context||{},s=clean(p.researchPlanning);return fingerprint(JSON.stringify({context:c,profiles:p.profiles,problems:p.problemTypes,custom:p.customProblems,board:p.kickoff?.board?.cards,alignment:p.kickoff?.alignment,limited:p.kickoff?.limited,mandate:p.kickoff?.mandate?.draft,readiness:p.readiness,selected:selection(p),depths:s.depths,questions:s.questions,notes:s.notes,effort:s.effort}));}
   const approvalSignature=p=>fingerprint(signature(p)+'\n'+clean(p.researchPlanning).draft);
   function approved(p){const s=clean(p.researchPlanning);return s.status==='validated'&&!!s.client.trim()&&!!s.date&&!!s.draft.trim()&&s.approvalSignature===approvalSignature(p);}
-  window.ResearchPlanning={brief,choices,assignments,materials,workTypes,catalogue,clean,facts,recommendations,selection,gaps,coverage,sampling,effort,signature,approved,enums};
+  window.ResearchPlanning={groupSummary,availability,brief,choices,assignments,materials,workTypes,catalogue,clean,facts,recommendations,selection,gaps,coverage,sampling,effort,signature,approved,enums};
   window.createPlanningFeature=function(api) {
     const {$,esc,getProject:project,save,render,updateChrome,toast,download,stageNavigation}=api;
     const label={essential:'Essential need',recommended:'Recommended',optional:'Optional'};
@@ -316,9 +359,9 @@
       size:[['','Unknown'],['small','Small'],['medium','Medium'],['large','Large / cross-team']],
       criticality:[['','Unknown'],['low','Low'],['medium','Medium'],['high','High']],
       access:[['unknown','Unknown'],['direct','Direct'],['indirect','Proxies / indirect only'],['none','No access']],
-      constraint:[['','Unknown'],['open','Open'],['partial','Partly constrained'],['locked','Strongly constrained']]
+      constraint:[['','Not sure yet'],['open','The team can choose the solution'],['partial','Some decisions are fixed'],['locked','The solution is already decided']]
     };
-    const settingNames={size:'Project size',criticality:'How important is the decision?',access:'Access to users',constraint:'Room to change'};
+    const settingNames={size:'Project size',criticality:'How important is the decision?',access:'Access to users',constraint:'What can the team still change?'};
     const sectionNames={today:'What we know so far',problem:'Problem & value',success:'Success & measurement',evidence:'Evidence & questions',reach:'Users & access',people:'Stakeholders',next:'Next actions'};
     const state=()=>project().researchPlanning??=clean();
     function mutate(fn,refresh=true){const p=project(),before=JSON.parse(JSON.stringify(p)),focus=document.activeElement?.id;fn(state(),p);if(state().touched)p.selectedMethods=state().selected.filter(id=>window.RESEARCH_GUIDES.some(g=>g.id===id&&g.kind==='method'));save();if(api.failed()){Object.assign(p,before);render();toast('This change could not be saved. Your previous work is unchanged.');return false;}if(refresh){render();if(focus)document.getElementById(focus)?.focus({preventScroll:true});}else updateChrome();return true;}
@@ -360,14 +403,53 @@
     }
     function inherited() {
       const p=project(),c=p.context,k=p.kickoff||{},has=p.hasContext||(k.board?.cards||[]).length||p.readiness?.touchedAt;
-      return `<details class="rp-context" ${has?'':'open'}><summary>${has?'Context carried from Readiness & Framing':'Start with a general research catalogue'}</summary><div class="rp-context-body"><p>${has?'Your earlier information informs this plan. Confirm any assumptions before relying on them.':'You can select activities now. Add context whenever you want more specific recommendations.'}</p><dl><dt>Decision</dt><dd id="rp-shared-decision">${esc(sharedQuestions(p).decision||'Not captured yet')}</dd><dt>Research questions</dt><dd id="rp-shared-questions">${esc(sharedQuestions(p).questions||'Not captured yet')}</dd><dt>Problem</dt><dd>${esc([c.problem,...(p.customProblems||[]),...(window.RESEARCH_PROBLEMS||[]).filter(x=>p.problemTypes?.includes(x.id)).map(x=>x.label)].filter(Boolean).join(' · ')||'Not captured yet')}</dd><dt>Users / profiles</dt><dd>${esc([c.users,...p.profiles.map(x=>x.name)].filter(Boolean).join(' · ')||'Not captured yet')}</dd><dt>Access & constraints</dt><dd>${esc([c.access,c.constraint,c.timing,p.readiness?.constraintNote,k.limited?.risks,k.alignment?.limitations].filter(Boolean).join(' · ')||'Not captured yet')}</dd></dl>${Object.entries(sectionNames).map(([id,title])=>{const values=framing(p,id);return values.length?`<h3>${title}</h3><ul>${values.map(v=>`<li>${esc(v)}</li>`).join('')}</ul>`:'';}).join('')}${k.mandate?.draft?`<details><summary>Agreed / draft design mandate</summary><pre>${esc(k.mandate.draft)}</pre></details>`:''}<button type="button" class="button small quiet" data-action="context">Update project context</button></div></details>`;
+      return `<details class="rp-context" ${has?'':'open'}><summary>${has?'Context carried from Readiness & Framing':'Start with a general research catalogue'}</summary><div class="rp-context-body"><p>${has?'Your earlier information informs this plan. Confirm any assumptions before relying on them.':'You can select activities now. Add context whenever you want more specific recommendations.'}</p><dl><dt>Decision</dt><dd id="rp-shared-decision">${esc(sharedQuestions(p).decision||'Not captured yet')}</dd><dt>Research questions</dt><dd id="rp-shared-questions">${esc(sharedQuestions(p).questions||'Not captured yet')}</dd><dt>Problem</dt><dd>${esc([c.problem,...(p.customProblems||[]),...(window.RESEARCH_PROBLEMS||[]).filter(x=>p.problemTypes?.includes(x.id)).map(x=>x.label)].filter(Boolean).join(' · ')||'Not captured yet')}</dd><dt>Users / profiles</dt><dd>${esc([c.users,...p.profiles.map(x=>x.name)].filter(Boolean).join(' · ')||'Not captured yet')}</dd><dt>Access & constraints</dt><dd>${esc([c.access,settingOptions.constraint.find(([key])=>key===c.constraint)?.[1],c.timing,p.readiness?.constraintNote,k.limited?.risks,k.alignment?.limitations].filter(Boolean).join(' · ')||'Not captured yet')}</dd></dl>${Object.entries(sectionNames).map(([id,title])=>{const values=framing(p,id);return values.length?`<h3>${title}</h3><ul>${values.map(v=>`<li>${esc(v)}</li>`).join('')}</ul>`:'';}).join('')}${k.mandate?.draft?`<details><summary>Agreed / draft design mandate</summary><pre>${esc(k.mandate.draft)}</pre></details>`:''}<button type="button" class="button small quiet" data-action="context">Update project context</button></div></details>`;
+    }
+    function changeField(value,place){
+      const id=place+'-constraint';
+      return `<div class="rp-change"><label for="${id}">${settingNames.constraint}</label>
+        <select id="${id}" ${place==='rp'?'data-rp-context="constraint"':'name="constraint"'} aria-describedby="${id}-examples">${options(settingOptions.constraint,value||'')}</select>
+        <ul id="${id}-examples">
+          <li><strong>The team can choose the solution.</strong> You can explore the problem and compare different approaches.</li>
+          <li><strong>Some decisions are fixed.</strong> For example, the platform is agreed, but you can still redesign the steps.</li>
+          <li><strong>The solution is already decided.</strong> You can flag risks or improve details such as labels and error messages.</li>
+        </ul></div>`;
     }
     function settings(open) {
       const p=project();
-      const fields=Object.entries(settingOptions).map(([key,items])=>`<label>${settingNames[key]}<select id="rp-context-${key}" data-rp-context="${key}">${options(items,p.context[key]||items[0][0])}</select></label>`).join('');
-      return `<details id="rp-settings" class="rp-settings" ${open?'open':''}><summary>Project and tasks</summary><div class="rp-settings-body">${briefForm(p)}<h3>Project constraints</h3><div class="rp-fields">${fields}</div>${peopleEditor()}</div></details>`;
+      const fields=Object.entries(settingOptions).filter(([key])=>key!=='constraint').map(([key,items])=>`<label>${settingNames[key]}<select id="rp-context-${key}" data-rp-context="${key}">${options(items,p.context[key]||items[0][0])}</select></label>`).join('');
+      return `<details id="rp-settings" class="rp-settings" ${open?'open':''}><summary>Project and tasks</summary><div class="rp-settings-body">${briefForm(p)}<h3>Project constraints</h3><div class="rp-fields">${changeField(p.context.constraint,'rp')}${fields}</div>${peopleEditor()}</div></details>`;
     }
-    function peopleEditor(){const p=project();return `<h3 id="rp-people" tabindex="-1">Users accessible for this study</h3><p class="rp-muted">Counts are per group; groups may overlap. Blank means unknown. Detailed recruitment comes later.</p><div class="rp-profile-list">${p.profiles.map((pr,i)=>`<fieldset class="rp-profile"><legend>${esc(pr.name)}</legend>${[['population','Population'],['reachable','Accessible'],['target','Planned']].map(([key,title])=>`<label>${title}<input type="number" min="0" max="1000000000" step="1" placeholder="Unknown" value="${pr[key]??''}" data-rp-profile="${i}" data-rp-count="${key}"></label>`).join('')}</fieldset>`).join('')||'<p>No structured user groups yet.</p>'}</div><button type="button" class="button small quiet" data-action="context">Add or edit user groups</button><label class="rp-field">Decision / research finish date<input type="date" min="1900-01-01" max="2100-12-31" data-rp-context="finishDate" value="${esc(p.context.finishDate||'')}"></label>`;}
+    function countInputs(pr,i,modal){
+      const prefix=modal?'profile':'rp-profile',unknown=!!pr.availabilityUnknown;
+      const attr=(key,field)=>modal?`name="profile${field}" data-planning-input`:`data-rp-profile="${i}" data-rp-count="${key}"`;
+      return `<div class="rp-counts">
+        <label>Full population<input id="${prefix}-population-${i}" type="number" ${attr('population','Population')} min="0" max="1000000000" step="1" value="${esc(pr.population??'')}" placeholder="Not entered"><small>Everyone in this group, including people you can’t contact.</small></label>
+        <div><label>Available for research<input id="${prefix}-reachable-${i}" type="number" ${attr('reachable','Reachable')} min="0" max="1000000000" step="1" value="${unknown?'':esc(pr.reachable??'')}" placeholder="${unknown?'Unknown':'Not entered'}" ${unknown?'readonly':''}><small>Enter 0 if no one is available.</small></label>
+        <label class="rp-unknown"><input type="checkbox" id="${prefix}-unknown-${i}" ${modal?`name="profileUnknown" value="${i}" data-availability-index="${i}"`:attr('availabilityUnknown','Unknown')} ${unknown?'checked':''}>Availability unknown</label></div>
+        ${modal?`<input type="hidden" name="profileTarget" value="${esc(pr.target??'')}">`:''}
+      </div>`;
+    }
+    function assessment(p,pr){
+      const result=groupSummary(p,pr);
+      return `<div class="rp-assessment ${result.risk?'review':''}">
+        <strong>Suggested per activity</strong><span>${esc(result.label)}</span>
+        ${result.issue?`<span>${esc(result.issue)}</span>`:''}
+        ${result.critical?'<strong>Important decision · Check who might be missing with the UXR Guild.</strong>':''}
+        ${result.quantitative?`<small>${percentExample}</small>`:''}
+        ${pr.target!=null?`<span>Earlier saved plan: ${pr.target}. This still applies until you switch to automatic estimates in Planning.</span>`:''}
+      </div>`;
+    }
+    function peopleEditor(){
+      const p=project();
+      return `<h3 id="rp-people" tabindex="-1">Who can take part?</h3>
+        <p class="rp-muted">Estimates update as you choose tasks and activities. Count each group separately.</p>
+        <div class="rp-profile-list">${p.profiles.map((pr,i)=>`<fieldset class="rp-profile"><legend>${esc(pr.name)}</legend>
+          ${countInputs(pr,i,false)}${assessment(p,pr)}
+          ${pr.target!=null?btn('Use automatic estimates','auto-count',String(i),'small quiet'):''}</fieldset>`).join('')||'<p>Add a user group to see participant suggestions.</p>'}</div>
+        <button type="button" class="button small quiet" data-action="context">Add or edit user groups</button>
+        <label class="rp-field">Decision / research finish date<input type="date" min="1900-01-01" max="2100-12-31" data-rp-context="finishDate" value="${esc(p.context.finishDate||'')}"></label>`;
+    }
     function packCriteria(model) {
       const p=project(),f=model.facts;
       const criteria=[`Selected tasks: ${f.tasks.map(id=>assignments[id][0]).join(', ')}.`];
@@ -416,8 +498,7 @@
     function coverageGroups(model,items,missing){
       const users=items.filter(a=>a.users),needsAccess=users.length||missing.some(g=>model.items.find(a=>a.id===g.id)?.users);
       const issues=coverage(project(),{includeUserAccess:!!needsAccess});
-      if(users.length&&!model.facts.blocked&&(!model.facts.profiles.length||model.facts.profiles.some(pr=>pr.target==null)))
-        issues.push('Add planned participant numbers for each user group to complete the estimate.');
+      if(users.length&&!model.facts.profiles.length)issues.push('Add a user group to estimate participant numbers.');
       const conditions=new Map();
       for(const a of items){
         if(a.prerequisite)conditions.set(a.prerequisite,[...(conditions.get(a.prerequisite)||[]),a.title]);
@@ -474,7 +555,8 @@
         <p class="rp-muted">Changes are saved in project context. Questions from Framing stay on the board.</p></section>`;
     }
     const formatNumber=value=>Number(value.toFixed(2)).toLocaleString('en-GB');
-    const targetLine=group=>`Planned: ${group.planned??'not set'} · ${group.guidance}`;
+    const targetLine=g=>g.target===null?g.guidance:
+      `Suggested: ${g.target} · Available: ${availability(g)} · ${g.saved!==null?'Saved plan':'Estimate'}: ${g.planned}. ${g.guidance}`;
     const rate=value=>Number(value.toPrecision(4));
     const dayLabel=value=>`${formatNumber(value)} person-day${value===1?'':'s'}`;
     const effortRule='Calculate preparation and analysis × depth, then add participants or responses × time per person or response. Round each activity up to the next 0.25 person-day, with a minimum of 0.25. Round meetings and presentations separately before adding them. Rates are shown rounded, calculations use full precision.';
@@ -487,15 +569,20 @@
     }
     function targetPreview(sample) {
       if(!sample.rows.length&&!sample.notes.length)return '';
-      return `<section class="rp-review"><h3>Participant targets</h3>${sample.rows.length?'<p>Review the target for each activity. A profile’s planned count is carried into each applicable activity as a starting point.</p>':''}
+      return `<section class="rp-review"><h3>Participant estimates</h3>${sample.rows.length?'<p>Compass estimates completed sessions or responses per group. It uses the smaller of the suggestion and the number available. If availability is missing, it uses the suggestion provisionally. Earlier saved counts take priority.</p>':''}
         ${sample.rows.map(row=>`<div class="rp-target"><strong>${row.title}</strong><ul>${row.groups.map(group=>`<li><strong>${esc(group.name)}</strong> · ${esc(targetLine(group))}</li>`).join('')}</ul></div>`).join('')}
         ${sample.notes.map(note=>`<p class="rp-muted">${esc(note)}</p>`).join('')}
-        ${btn('Update profiles and planned counts','people','','quiet small')}</section>`;
+        <details><summary>How does Compass estimate these numbers?</summary>
+          <p>For interviews, observation and exploratory tests, the prototype’s starting point is 10 people per group or 12 for a high-stakes decision. For smaller groups, invite everyone. These are planning assumptions.</p>
+          ${sample.rows.some(row=>row.quantitative)?'<p>For a percentage, start with n₀ = 1.96² × 0.5 × 0.5 ÷ 0.10². With a full population N, use n₀ ÷ (1 + (n₀ − 1) ÷ N). Round up once. Without N, the example gives 97. Use this only to plan a single percentage.</p>':''}
+          <p>Availability limits the effort estimate. It does not lower the suggested target. Check for overlapping groups before recruiting.</p>
+        </details>
+        ${btn('Review group sizes and availability','people','','quiet small')}</section>`;
     }
     function effortPreview(estimate) {
       if(!estimate.rows.length)return '';
       return `<section class="rp-review rp-estimate"><div><h3>Research effort</h3><p><strong>${estimate.partial?'At least ':''}${dayLabel(estimate.days)}</strong></p>
-        <p class="rp-muted">${estimate.partial?'Some participant counts are still missing.':estimate.conditional?'Some activities have prerequisites to resolve.':'Based on the selected activities, planned participants and project standards.'}</p></div>
+        <p class="rp-muted">${estimate.partial?'Some participant counts are still missing.':estimate.conditional?'Some activities have prerequisites to resolve.':'Based on the selected activities and estimated participant numbers.'}</p></div>
         <button type="button" class="button" id="rp-effort-link" data-action="rp-effort">View breakdown and formulas</button></section>`;
     }
     function effortInput(name,spec,value,placeholder) {
@@ -516,7 +603,7 @@
           ${effortInput(`fixed-${row.id}`,effortRowFields.fixed,custom.activities?.[row.id]?.fixed,legacyRates[row.id][0]/7.5)}
           ${row.users?effortInput(`perUnit-${row.id}`,effortRowFields.perUnit,custom.activities?.[row.id]?.perUnit,legacyRates[row.id][1]/7.5)+effortInput(`units-${row.id}`,effortRowFields.units,custom.activities?.[row.id]?.units,row.units??'Add counts or enter a volume') :''}
           </div></fieldset>`).join('')}
-        <p class="rp-muted">Volumes edited here apply to the effort calculation. Record the agreed recruitment targets in the plan.</p>
+        <p class="rp-muted">An edited count changes effort only. Leave it blank to follow the estimate for each group.</p>
         <div class="dialog-actions"><button type="button" class="button quiet" data-close="rp-effort-dialog">Close</button><button type="submit" class="button primary">Apply assumptions</button></div>`;
     }
     $('#rp-effort-form').addEventListener('submit',event=>{
@@ -559,7 +646,7 @@
         }).join('')}</section>${cart(model,items,missing)}</div>${draftPanel(model,items,missing)}${stageNavigation('plan')}</article>`;
       for(const [id,open] of previous){const details=document.getElementById(id);if(details)details.open=open;}
     }
-    function markdown(){const p=project(),s=state(),model=recommendations(p),selected=selection(p),sample=sampling(p),estimate=effort(p,model,sample),c=p.context;return `# Research plan — ${c.name}\n\nStatus: ${approved(p)?'Client validated':s.status==='validated'?'Approval needs review':s.status==='review'?'Awaiting client approval':'Draft'}\n\n## Decision\n\n${sharedQuestions(p).decision||'[Confirm the decision.]'}\n\n## Research questions\n\n${sharedQuestions(p).questions||'[Add the questions to answer.]'}\n\n## Context and scope\n\n${briefText(p)}\n- Project size: ${c.size||'Unknown'}\n- Decision priority: ${c.criticality||'Unknown'}\n\nProblem: ${c.problem||'[See framing context below.]'}\n\n## Planned activities\n\n${selected.map(id=>{const a=model.items.find(a=>a.id===id);return `### ${a.title}\n\n- Value: ${label[a.level]}\n- Why: ${a.reason}\n- Expected output: ${a.output}\n${a.condition?'- Prerequisite: '+a.condition+'\n':''}`;}).join('\n')||'[No activities selected.]'}\n\n## Participants and recruitment\n\n${p.profiles.map(pr=>`- ${pr.name}: population ${pr.population??'unknown'}; accessible ${pr.reachable??'unknown'}; planned ${pr.target??'not set'}. ${pr.description||''}`).join('\n')||'[Identify relevant user groups, access and recruitment route.]'}\n\nCounts are per group. Review overlap before combining counts.\n\n${sample.rows.map(row=>`### ${row.title}\n\n${row.groups.map(group=>'- '+group.name+' · '+targetLine(group)).join('\n')}`).join('\n\n')}\n\n${sample.notes.join('\n\n')}\n\nRecruitment / screening owner and route: [Confirm].\n\n## Measurement and analysis approach\n\n${framing(p,'success').join('\n')||'[Define relevant measures, baseline and analysis approach.]'}\n\n${selected.includes('statistics')?'Review sampling, segments, effect size / precision, power where relevant and analysis assumptions with UXR. Statistical tests and p-values apply only when suitable for the question and data.':'Specify how the selected evidence will be analysed; do not infer population-level or causal claims from an unsuitable design.'}\n\n## Research effort\n\n${estimate.rows.length?`${estimate.partial?'At least ':''}${dayLabel(estimate.days)}.\n\n${effortLines(estimate).map(([title,line])=>'- '+title+': '+line).join('\n')}\n\n${effortRule} ${estimate.partial?'Some participant counts are still missing. ':''}${estimate.conditional?'Confirm prerequisites before committing this effort.':''}`:'[Choose activities to estimate effort.]'}\n\n## Timing, ownership and feasibility\n\nFinish / decision date: ${c.finishDate||'[Confirm]'}\n\n${[c.timing,c.organisation,c.cadence,p.kickoff?.limited?.effort,p.kickoff?.alignment?.deadline].filter(Boolean).join(' · ')}\n\nActivity owners, recruitment lead time, preparation, analysis and restitution time: [Confirm].\n\n## Evidence gaps and limitations\n\n${reviewText()||'Review segment coverage, recruitment bias and the claims this design can support.'}\n\n## Planning notes\n\n${s.notes||'[Add any agreed scope, measures or limitations.]'}\n\n## Client review\n\nClient: ${s.client||'[Not recorded]'}\nApproval date: ${s.date||'[Not recorded]'}\nReference: ${s.approvalReference||'[Not recorded]'}\n\n## Context carried from earlier steps\n\n${Object.entries(sectionNames).map(([id,title])=>{const rows=framing(p,id);return rows.length?`### ${title}\n\n${rows.map(x=>'- '+x).join('\n')}\n`:'';}).join('\n')}\n${Object.values(p.readiness||{}).length?'Readiness constraints: '+[c.access,c.constraint,p.readiness?.constraintNote,p.readiness?.decisionNote].filter(Boolean).join(' · '):''}\n\n${p.kickoff?.mandate?.draft?'### Design mandate\n\n'+p.kickoff.mandate.draft:''}\n\nResearch Planning defines the work; selection does not mean an activity has been completed.\n`;}
+    function markdown(){const p=project(),s=state(),model=recommendations(p),selected=selection(p),sample=sampling(p),estimate=effort(p,model,sample),c=p.context;return `# Research plan — ${c.name}\n\nStatus: ${approved(p)?'Client validated':s.status==='validated'?'Approval needs review':s.status==='review'?'Awaiting client approval':'Draft'}\n\n## Decision\n\n${sharedQuestions(p).decision||'[Confirm the decision.]'}\n\n## Research questions\n\n${sharedQuestions(p).questions||'[Add the questions to answer.]'}\n\n## Context and scope\n\n${briefText(p)}\n- Project size: ${c.size||'Unknown'}\n- Decision priority: ${c.criticality||'Unknown'}\n\nProblem: ${c.problem||'[See framing context below.]'}\n\n## Planned activities\n\n${selected.map(id=>{const a=model.items.find(a=>a.id===id);return `### ${a.title}\n\n- Value: ${label[a.level]}\n- Why: ${a.reason}\n- Expected output: ${a.output}\n${a.condition?'- Prerequisite: '+a.condition+'\n':''}`;}).join('\n')||'[No activities selected.]'}\n\n## Participants and recruitment\n\n${p.profiles.map(pr=>`- ${pr.name}: full population ${pr.population??'not entered'}, available for research ${availability(pr)}. ${groupSummary(p,pr).label}. ${pr.description||''}`).join('\n')||'[Identify relevant user groups, access and recruitment route.]'}\n\nCounts are per group. Review overlap before combining counts.\n\n${sample.rows.map(row=>`### ${row.title}\n\n${row.groups.map(group=>'- '+group.name+' · '+targetLine(group)).join('\n')}`).join('\n\n')}\n\n${sample.notes.join('\n\n')}\n\nRecruitment / screening owner and route: [Confirm].\n\n## Measurement and analysis approach\n\n${framing(p,'success').join('\n')||'[Define relevant measures, baseline and analysis approach.]'}\n\n${selected.includes('statistics')?'Review sampling, segments, effect size / precision, power where relevant and analysis assumptions with UXR. Statistical tests and p-values apply only when suitable for the question and data.':'Specify how the selected evidence will be analysed; do not infer population-level or causal claims from an unsuitable design.'}\n\n## Research effort\n\n${estimate.rows.length?`${estimate.partial?'At least ':''}${dayLabel(estimate.days)}.\n\n${effortLines(estimate).map(([title,line])=>'- '+title+': '+line).join('\n')}\n\n${effortRule} ${estimate.partial?'Some participant counts are still missing. ':''}${estimate.conditional?'Confirm prerequisites before committing this effort.':''}`:'[Choose activities to estimate effort.]'}\n\n## Timing, ownership and feasibility\n\nFinish / decision date: ${c.finishDate||'[Confirm]'}\n\n${[c.timing,c.organisation,c.cadence,p.kickoff?.limited?.effort,p.kickoff?.alignment?.deadline].filter(Boolean).join(' · ')}\n\nActivity owners, recruitment lead time, preparation, analysis and restitution time: [Confirm].\n\n## Evidence gaps and limitations\n\n${reviewText()||'Review segment coverage, recruitment bias and the claims this design can support.'}\n\n## Planning notes\n\n${s.notes||'[Add any agreed scope, measures or limitations.]'}\n\n## Client review\n\nClient: ${s.client||'[Not recorded]'}\nApproval date: ${s.date||'[Not recorded]'}\nReference: ${s.approvalReference||'[Not recorded]'}\n\n## Context carried from earlier steps\n\n${Object.entries(sectionNames).map(([id,title])=>{const rows=framing(p,id);return rows.length?`### ${title}\n\n${rows.map(x=>'- '+x).join('\n')}\n`:'';}).join('\n')}\n${Object.values(p.readiness||{}).length?'Readiness constraints: '+[c.access,c.constraint,p.readiness?.constraintNote,p.readiness?.decisionNote].filter(Boolean).join(' · '):''}\n\n${p.kickoff?.mandate?.draft?'### Design mandate\n\n'+p.kickoff.mandate.draft:''}\n\nResearch Planning defines the work; selection does not mean an activity has been completed.\n`;}
     function action(name,id){if(!name.startsWith('rp-'))return false;
       if(name==='rp-pack'){
         const pack=recommendations(project()).packs[id];
@@ -578,6 +665,7 @@
         renderEffortForm();
         $('#rp-effort-dialog').showModal();
       }
+      if(name==='rp-auto-count'&&project().profiles[Number(id)])mutate((s,p)=>{p.profiles[Number(id)].target=null;});
       if(name==='rp-people'){
         $('#rp-settings').open=true;
         $('#rp-people').scrollIntoView({behavior:'smooth',block:'start'});
@@ -618,7 +706,19 @@
         mutate((s,p)=>{if(enums[key])p.context[key]=value;else api.syncContext(p,{[key]:value});});
         return true;
       }
-      if(el.matches('[data-rp-profile]')){if(!committed)return true;const index=Number(el.dataset.rpProfile),key=el.dataset.rpCount;if(!project().profiles[index]||!['population','reachable','target'].includes(key))return true;mutate((s,p)=>{p.profiles[index][key]=count(el.value);});return true;}
+      if(el.matches('[data-rp-profile]')){
+        if(!committed)return true;
+        const index=Number(el.dataset.rpProfile),key=el.dataset.rpCount;
+        if(!project().profiles[index]||!['population','reachable','availabilityUnknown'].includes(key))return true;
+        mutate((s,p)=>{
+          const pr=p.profiles[index];
+          if(key==='availabilityUnknown'){
+            if(el.checked){pr.availabilityUnknown=true;pr.reachable=null;}
+            else delete pr.availabilityUnknown;
+          }else pr[key]=count(el.value);
+        });
+        return true;
+      }
       if(el.matches('[data-rp-field]')){if(committed)return true;const key=el.dataset.rpField;if(!['decision','questions','notes','draft','client','date','approvalReference'].includes(key))return true;mutate((s,p)=>{
         if(key==='decision'||key==='questions'){
           api.syncContext(p,{[key]:el.value});
@@ -632,6 +732,6 @@
       return false;
     }
     function exportMarkdown(){const p=project(),s=state(),status=approved(p)?'Client validated':s.status==='review'?'Awaiting client approval / review':'Draft / approval needs review';return (s.draft||markdown()).replace(/^Status: .*$/m,'Status: '+status)+`\n\n---\nCurrent review status: ${approved(p)?'Client validated':s.status==='review'?'Awaiting client approval / review':'Draft / approval needs review'}.\n${s.draft&&s.draftSignature!==signature(p)?'WARNING: Plan inputs changed after this draft was generated.\n':''}Current evidence limitations:\n${reviewText()||'Review coverage and intended claims.'}\n`;}
-    return {page,action,onInput,clean,briefForm,readBrief,updatePrimary,sharedQuestions,briefText,markdown:exportMarkdown,approved:()=>approved(project())};
+    return {page,action,onInput,clean,changeField,countInputs,assessment,briefForm,readBrief,updatePrimary,sharedQuestions,briefText,markdown:exportMarkdown,approved:()=>approved(project())};
   };
 })();
