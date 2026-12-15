@@ -2,7 +2,7 @@
 
 Run `node check-flow.cjs` for the current regression checks.
 
-Run `node check-planning.cjs` for the Research Planning MVP: contextual pack rules, complementary activity coverage, access and constraint scenarios, preserved selections, edited drafts, client validation, stale approval, failed-save rollback and JSON v4 portability. These checks do not verify browser layout.
+Run `node check-planning.cjs` for the Research Planning MVP: contextual pack rules, complementary activity coverage, access and constraint scenarios, preserved selections, edited drafts, client validation, stale approval, failed-save rollback and JSON v5 portability, older effort conversions, quarter-day estimates and multi-task planning. These checks do not verify browser layout.
 
 Run `node validation/audit-v0.3.4.cjs` to reproduce ten historical v0.3.4 scenario groups. Its passing assertions demonstrate old limitations, not successful implementation of future outcome routing. It writes `validation/v0.3.4-observations.json`.
 

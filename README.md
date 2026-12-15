@@ -8,7 +8,7 @@ The [UXR - Framework Notion workspace](https://app.notion.com/p/40bda503184980b9
 
 [Notion](https://app.notion.com/p/40bda503184980b99270ef9032fc8df8) fait référence pour le pilotage, les parcours/fonctionnalités bilingues, décisions, spécifications et backlog. GitHub conserve le prototype, ses outils et vérifications. Les originaux historiques ont été migrés dans Notion ; l’historique Git est conservé.
 
-The prototype build is v0.3.5. The v0.3.4 audit remains available as a historical baseline.
+The prototype build is v0.3.6. The v0.3.4 audit remains available as a historical baseline.
 
 See [technical validation](validation/README.md) for regression and baseline diagnostic checks.
 
@@ -16,19 +16,21 @@ See [technical validation](validation/README.md) for regression and baseline dia
 
 The current review rebuild gives Home, Readiness and Kickoff a minimal entry flow. Resource menu items remain titles; older guide/template routes are retained for existing links. Readiness and Kickoff use milestones and contextual activities, while later stages retain their earlier layouts.
 
-### Research Planning MVP (review branch)
+### Research Planning MVP
 
 The Planning stage now reuses project context and framing material to suggest Basic, Recommended and Best activity packs. Designers can add/remove activities, see why each is useful and review uncovered needs, access limitations and prerequisites. Pack additions preserve manual selections. Selecting work never marks it executed.
 
-An editable plan draft includes activities, recommended depth, profiles/counts, measurement, recruitment and timing prompts, inherited framing and current limitations. Client review and explicit validation are separate from draft generation; material changes require review. The previous draft can be restored. Detailed activity protocols and automated reporting are outside this MVP.
+An editable plan draft includes activities, profiles/counts, measurement, recruitment and timing prompts, inherited framing and current limitations. Client review and explicit validation are separate from draft generation; material changes require review. The previous draft can be restored. Detailed activity protocols and automated reporting are outside this MVP.
 
-Planning shows a generic activity catalogue until the designer chooses a research intent. Packs explain their scope and the inputs driving them. The draft includes participant guidance and a person-day estimate with editable rates, volumes, meetings and readouts. Rates are starter assumptions for the team to review.
+Project context and Planning share the project area, tasks, available material, decision and research questions. Multiple tasks can inform a pack. The main task guides stages that use a single objective. Without a task the catalogue stays neutral. Coverage links lead to visible, advisory gaps, limitations and recommendations.
 
-Project exports now use JSON version 4; versions 1–3 remain importable. Older apps cannot import the new envelope. The portable HTML includes the builder. Run `node check-planning.cjs` alongside the existing checks. This branch is not a production deployment, and browser layout verification is still pending.
+Effort is estimated in person-days. Depth only adjusts preparation and analysis. Each activity is rounded up to a quarter-day after including participant volume. Meetings and presentations are rounded as separate totals. Rates are starting assumptions for team review.
+
+Project backups use JSON version 5 and accept versions 1–5. Older apps cannot import the new format. Legacy hourly overrides use the saved workday length. Saved draft text is preserved until the designer regenerates or edits it. Review earlier approvals against the updated plan. Run `node check-planning.cjs` alongside the existing checks.
 
 - Kickoff includes a facilitator-owned framing board with editable cards, pointer/keyboard movement, connections, section/story views, optional timers and Markdown summaries. The earlier form canvas and activity notes remain available for explicit reuse.
 - Constrained entry and low-confidence framing share one alignment → standard/limited/stop flow. A mandate may be drafted as an email or presentation outline; only recorded client/sponsor validation completes its activity. Later material edits request review and preserve earlier mandate drafts.
-- Project JSON exports use version 3 for the board, links, route history and mandate versions; imports accept versions 1, 2 and 3. Older versions of the app cannot read the new envelope. Temporary exploration, saved projects and shared context fields work across the rebuilt stages.
+- Project JSON includes the board, links, route history and mandate versions. Temporary exploration, saved projects and shared context fields work across the rebuilt stages.
 - Previous/Next and direct journey links stay available with incomplete work; browsing never marks work complete or resumes a stopped intervention.
 
 - Seven research stages: UX readiness, kickoff and framing, planning, data collection, analysis, restitution and decisions, retrospective and reuse.
