@@ -214,6 +214,28 @@ footer{flex-wrap:wrap;gap:6px 16px}
 
 .rp-issues a[data-scroll]{display:inline-block;margin-top:6px;color:#473596;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 #rp-decision,#rp-questions,#rp-notes{scroll-margin-top:calc(var(--header-height,80px) + 60px)}
+
+/* Safari fixes the native menu at 22px even with vertical padding and min-height. */
+:is(.rp-page,.rp-effort-dialog,#contextForm,.selector-form,.help-stage) select{
+  min-height:33px;
+}
+@supports (font: -apple-system-body){
+  :is(.rp-page,.rp-effort-dialog,#contextForm,.selector-form,.help-stage) select{
+    -webkit-appearance:none;
+    appearance:none;
+    padding-block:4px;
+    padding-right:32px;
+    line-height:1.4;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8' viewBox='0 0 14 8'%3E%3Cpath d='M2 1.5 7 6.5 12 1.5' fill='none' stroke='%23333d38' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;
+    background-position:right 10px center;
+  }
+}
+@media (any-pointer:coarse), (max-width:720px){
+  :is(.rp-page,.rp-effort-dialog,#contextForm,.selector-form,.help-stage) select{
+    min-height:44px;
+  }
+}
 </style>
 </head>
 <body>
@@ -245,7 +267,7 @@ footer{flex-wrap:wrap;gap:6px 16px}
     <button class="button small" type="button" id="appUpdateReload">Reload when ready</button>
   </aside>
   <main id="main" tabindex="-1"></main>
-  <footer>Methodology, evidence and collaboration for UX designers.<span id="appRelease" data-version="0.3.8">Research Compass · v0.3.8 · Last updated <time datetime="2026-12-15T08:26:40Z">15 Dec 2026 at 09:26 CET</time></span></footer>
+  <footer>Methodology, evidence and collaboration for UX designers.<span id="appRelease" data-version="0.3.9">Research Compass · v0.3.9 · Last updated <time datetime="2026-12-15T08:57:40Z">15 Dec 2026 at 09:57 CET</time></span></footer>
 </div>
 <dialog id="contextDialog" class="context-dialog" aria-labelledby="contextTitle"><div class="dialog-header"><div><p class="eyebrow">START WITH WHAT YOU KNOW</p><h2 id="contextTitle">A little context goes a long way.</h2></div><button class="icon-button" data-close="contextDialog" aria-label="Close project context">✕</button></div><p class="muted">Start with the problems you recognise. Add what you know now; you can refine the context as the project develops.</p>
 <form id="contextForm"><div class="form-grid">

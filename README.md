@@ -8,7 +8,7 @@ The [UXR - Framework Notion workspace](https://app.notion.com/p/40bda503184980b9
 
 [Notion](https://app.notion.com/p/40bda503184980b99270ef9032fc8df8) fait référence pour le pilotage, les parcours/fonctionnalités bilingues, décisions, spécifications et backlog. GitHub conserve le prototype, ses outils et vérifications. Les originaux historiques ont été migrés dans Notion ; l’historique Git est conservé.
 
-The prototype build is v0.3.8. The v0.3.4 audit remains available as a historical baseline.
+The prototype build is v0.3.9. The v0.3.4 audit remains available as a historical baseline.
 
 See [technical validation](validation/README.md) for regression and baseline diagnostic checks.
 
