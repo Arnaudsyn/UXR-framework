@@ -8,7 +8,7 @@ The [UXR - Framework Notion workspace](https://app.notion.com/p/40bda503184980b9
 
 [Notion](https://app.notion.com/p/40bda503184980b99270ef9032fc8df8) fait référence pour le pilotage, les parcours/fonctionnalités bilingues, décisions, spécifications et backlog. GitHub conserve le prototype, ses outils et vérifications. Les originaux historiques ont été migrés dans Notion ; l’historique Git est conservé.
 
-The prototype build is v0.3.7. The v0.3.4 audit remains available as a historical baseline.
+The prototype build is v0.3.8. The v0.3.4 audit remains available as a historical baseline.
 
 See [technical validation](validation/README.md) for regression and baseline diagnostic checks.
 
@@ -22,7 +22,7 @@ The Planning stage now reuses project context and framing material to suggest Ba
 
 An editable plan draft includes activities, profiles/counts, measurement, recruitment and timing prompts, inherited framing and current limitations. Client review and explicit validation are separate from draft generation; material changes require review. The previous draft can be restored. Detailed activity protocols and automated reporting are outside this MVP.
 
-Project context and Planning share the project area, tasks, available material, decision and research questions. Multiple tasks can inform a pack. The main task guides stages that use a single objective. Without a task the catalogue stays neutral. Coverage links lead to visible, advisory gaps, limitations and recommendations.
+Project context and Planning share the project area, tasks, available material, decision and research questions. Multiple tasks can inform a pack. The main task guides stages that use a single objective. Without a task the catalogue stays neutral. Coverage guidance comes first in Planning and newly generated drafts. Advisory gaps, limitations and recommendations stay visible. Guidance for fixed decisions, agreed solutions and limited scope links to the relevant field.
 
 Each group records full population and availability. Unknown, unanswered and zero availability remain distinct. Compass suggests 10 qualitative participants per group or 12 for high-stakes decisions, capped by population. For a single percentage it gives an illustrative 95% confidence, ±10 percentage point example assuming simple random sampling. These planning defaults require Guild review. Available numbers cap automatic workload estimates. Earlier saved targets and explicit effort overrides remain available.
 

@@ -211,6 +211,9 @@ footer{flex-wrap:wrap;gap:6px 16px}
 .rp-assessment{display:grid;gap:4px;padding:12px 14px;background:#eff6f2;color:#234c38;border-radius:8px;line-height:1.45;font-size:.94rem;margin:10px 0}
 .rp-assessment.review{background:#fff5e5;color:#754315}
 @media(max-width:600px){.rp-counts{grid-template-columns:1fr}.rp-counts label{font-size:.92rem}}
+
+.rp-issues a[data-scroll]{display:inline-block;margin-top:6px;color:#473596;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+#rp-decision,#rp-questions,#rp-notes{scroll-margin-top:calc(var(--header-height,80px) + 60px)}
 </style>
 </head>
 <body>
@@ -242,7 +245,7 @@ footer{flex-wrap:wrap;gap:6px 16px}
     <button class="button small" type="button" id="appUpdateReload">Reload when ready</button>
   </aside>
   <main id="main" tabindex="-1"></main>
-  <footer>Methodology, evidence and collaboration for UX designers.<span id="appRelease" data-version="0.3.7">Research Compass · v0.3.7 · Last updated <time datetime="2026-12-15T08:21:14Z">15 Dec 2026 at 09:21 CET</time></span></footer>
+  <footer>Methodology, evidence and collaboration for UX designers.<span id="appRelease" data-version="0.3.8">Research Compass · v0.3.8 · Last updated <time datetime="2026-12-15T08:26:40Z">15 Dec 2026 at 09:26 CET</time></span></footer>
 </div>
 <dialog id="contextDialog" class="context-dialog" aria-labelledby="contextTitle"><div class="dialog-header"><div><p class="eyebrow">START WITH WHAT YOU KNOW</p><h2 id="contextTitle">A little context goes a long way.</h2></div><button class="icon-button" data-close="contextDialog" aria-label="Close project context">✕</button></div><p class="muted">Start with the problems you recognise. Add what you know now; you can refine the context as the project develops.</p>
 <form id="contextForm"><div class="form-grid">
@@ -760,6 +763,26 @@ window.createKickoffFeature = function(api) {
     }
     return result;
   }
+  function scopeGuidance(p){
+    const paused=['hold','stop'].includes(p.readiness?.decision)||p.kickoff?.routeDecision==='stop';
+    if(paused)return null;
+    if(p.context.constraint==='partial')return {
+      title:'Some decisions are fixed',
+      message:'Ask the product owner what the team can still change. Write down one decision the research can help you make. For example, if the platform is fixed, can you remove a step from sign-up?',
+      field:'rp-decision',action:'Review the decision'
+    };
+    if(p.context.constraint==='locked')return {
+      title:'The solution is already decided',
+      message:'Agree with the team on which problems would need a fix before launch. Turn one risk into a question, such as “Can people correct a mistake without starting over?”',
+      field:'rp-questions',action:'Review research questions'
+    };
+    if(p.kickoff?.routeDecision==='limited')return {
+      title:'The team agreed to limit the research',
+      message:'List the tasks or groups you will leave out and what you still need to check. For example, if you only test with managers, record that you still need to check the workflow with new staff.',
+      field:'rp-notes',action:'Review planning notes'
+    };
+    return null;
+  }
   function coverage(p,{includeUserAccess=true}={}) {
     const f=facts(p),out=[];
     if(includeUserAccess&&f.blocked)out.push('Access is unavailable or proxy-only. Agree on a way to reach users and record what you cannot verify yet.');
@@ -778,7 +801,8 @@ window.createKickoffFeature = function(api) {
       if(pr.target===0)out.push(`${pr.name}: the previous plan included no participants from this group.`);
     }
     if(f.short)out.push(f.deadline<0?'The recorded finish date has passed. Revise timing or explicitly narrow this plan.':'The decision is within two weeks. Packs favour focused work; confirm recruitment and reserve time for analysis and restitution.');
-    if(f.constrained)out.push('A constrained approach is recorded. Prioritise the decision still open and retain the agreed evidence limitations.');
+    const scope=scopeGuidance(p);
+    if(scope)out.push(scope.message);
     if(includeUserAccess&&f.high&&needsReview)out.push('Critical decision. Check with the UXR Guild which roles or situations could be missing before relying on the results.');
     const route=p.kickoff?.routeDecision==='stop'?'stop':p.readiness?.decision;
     if(['hold','stop'].includes(route))out.push('This intervention is recorded as paused or stopped. Planning remains available; editing this page does not reopen it.');
@@ -1030,6 +1054,7 @@ window.createKickoffFeature = function(api) {
     }
     function coverageGroups(model,items,missing){
       const users=items.filter(a=>a.users),needsAccess=users.length||missing.some(g=>model.items.find(a=>a.id===g.id)?.users);
+      const scope=scopeGuidance(project());
       const issues=coverage(project(),{includeUserAccess:!!needsAccess});
       if(users.length&&!model.facts.profiles.length)issues.push('Add a user group to estimate participant numbers.');
       const conditions=new Map();
@@ -1039,14 +1064,14 @@ window.createKickoffFeature = function(api) {
       for(const [text,titles] of conditions)issues.push(titles.join(', ')+': '+text);
       const groups=[
         ['essential','Essential gaps','essential gap',missing.filter(x=>x.level==='essential')],
-        ['limits','Limitations','limitation',[...new Set(issues)].map(message=>({message}))],
+        ['limits','Limitations','limitation',[...new Set(issues)].map(message=>message===scope?.message?scope:{message})],
         ['suggestions','Recommendations','recommendation',missing.filter(x=>x.level!=='essential')]
       ];
       return groups.filter(([, , ,rows])=>rows.length);
     }
     function reviewText(){
       const p=project(),model=recommendations(p),items=selection(p).map(id=>model.items.find(a=>a.id===id));
-      return coverageGroups(model,items,gaps(p)).flatMap(([,heading,,rows])=>rows.map(g=>`- ${heading} · ${g.title?g.title+': ':''}${g.message}`)).join('\n');
+      return coverageGroups(model,items,items.length?gaps(p):[]).flatMap(([,heading,,rows])=>rows.map(g=>`- ${heading} · ${g.title?g.title+': ':''}${g.message}`)).join('\n');
     }
     function jump(id,text){
       return `<a href="#${id}" data-scroll="${id}">${text} ↓</a>`;
@@ -1059,18 +1084,18 @@ window.createKickoffFeature = function(api) {
         ${links||(model.facts.intent?'<span>No gaps flagged for these tasks.</span>':'')}</div>`;
     }
     function coverageReview(model,items,groups){
-      if(!items.length)return '';
-      const guidance=model.facts.blocked?'Use existing evidence where possible. Record what you still need to learn from users.'
+      const guidance=!items.length?'Choose activities to check what the plan covers and what you need before you start.'
+        :model.facts.blocked?'Use existing evidence where possible. Record what you still need to learn from users.'
         :model.facts.goals.length===1&&model.facts.intent==='align'?'Invite the people who can make the decision and record any missing perspectives.'
         :'Check whether the plan covers the people and tasks that matter for your decision.';
       return `<section class="rp-review" id="rp-coverage" tabindex="-1"><h3>Coverage guidance</h3><p>${guidance}</p>
-        ${!model.facts.intent?'<p>Choose a project task to see what the plan may be missing.</p>':''}
-        ${groups.length?`<p>These are suggestions. You can continue with your current selection.</p>
+        ${items.length&&!model.facts.intent?'<p>Choose a project task to see what the plan may be missing.</p>':''}
+        ${groups.length?`<p>Review these points before you start. You can keep your current selection.</p>
          ${groups.map(([key,title,,rows])=>`<section class="rp-issues" id="rp-${key}" tabindex="-1">
            <h4>${title} (${rows.length})</h4>
            ${rows.map(g=>`<div class="rp-warning ${key}">${g.title?`<strong>${esc(g.title)}</strong>`:''}<p>${esc(g.message)}</p>
-           ${g.id?btn('Add '+esc(g.title),'include',g.id,'quiet small'):''}</div>`).join('')}
-           ${key==='limits'?'<button type="button" class="button small quiet" data-action="context">Review project context</button>':''}</section>`).join('')}`:model.facts.intent?'<p>No gaps flagged for these tasks.</p>':''}</section>`;
+           ${g.field?jump(g.field,g.action):g.id?btn('Add '+esc(g.title),'include',g.id,'quiet small'):''}</div>`).join('')}
+           ${key==='limits'&&rows.some(row=>!row.field)?'<button type="button" class="button small quiet" data-action="context">Review project context</button>':''}</section>`).join('')}`:items.length&&model.facts.intent?'<p>No gaps flagged for these tasks.</p>':''}</section>`;
     }
     function cart(model,items,groups) {
       return `<aside class="rp-cart" aria-labelledby="rp-cart-title"><h2 id="rp-cart-title">Your selection <span class="rp-count">${items.length}</span></h2>
@@ -1083,8 +1108,8 @@ window.createKickoffFeature = function(api) {
       const shared=sharedQuestions(p);
       return `<section class="rp-review"><h3>Research questions</h3>
         <p>Define the questions, generate a starting draft and edit it before sharing. Detailed protocols are prepared in Data collection.</p>
-        <label class="rp-field">What decision does the team need to make?<textarea rows="2" maxlength="2000" data-rp-field="decision" placeholder="No decision recorded yet. Add one here.">${esc(shared.decision)}</textarea></label>
-        <label class="rp-field">What do we need to learn?<textarea rows="3" maxlength="8000" data-rp-field="questions" placeholder="No questions recorded yet. Add them here.">${esc(shared.questions)}</textarea></label>
+        <label class="rp-field">What decision does the team need to make?<textarea rows="2" maxlength="2000" id="rp-decision" data-rp-field="decision" placeholder="No decision recorded yet. Add one here.">${esc(shared.decision)}</textarea></label>
+        <label class="rp-field">What do we need to learn?<textarea rows="3" maxlength="8000" id="rp-questions" data-rp-field="questions" placeholder="No questions recorded yet. Add them here.">${esc(shared.questions)}</textarea></label>
         <p class="rp-muted">Changes are saved in project context. Questions from Framing stay on the board.</p></section>`;
     }
     const formatNumber=value=>Number(value.toFixed(2)).toLocaleString('en-GB');
@@ -1161,11 +1186,11 @@ window.createKickoffFeature = function(api) {
       $('#rp-effort-link')?.focus({preventScroll:true});
       toast('Effort assumptions saved.');
     });
-    function draftPanel(model,items,missing){const p=project(),s=state(),sample=sampling(p),stale=s.draft&&s.draftSignature!==signature(p),valid=approved(p);return `<section id="rp-plan-draft" class="rp-draft" tabindex="-1"><h2>Your research plan draft</h2>${questionPanel(p)}${coverageReview(model,items,missing)}${targetPreview(sample)}${effortPreview(effort(p,model,sample))}${!items.length&&!s.draft?'<p>Choose activities to build a draft.</p>':`<label class="rp-field">Planning notes (optional)<textarea rows="2" maxlength="8000" data-rp-field="notes" placeholder="Recruitment route, proposed measures, ownership, timing or agreed limitations">${esc(s.notes)}</textarea></label><h3>Research plan</h3><div class="rp-draft-actions">${btn(s.draft?'Generate updated draft':'Generate plan draft','generate','','primary')}${s.previousDraft?btn('Restore previous draft','restore-draft','','quiet'):''}${s.draft?btn('Download plan (.md)','download'):''}</div>${s.draft?`<div id="rp-draft-notice">${stale?'<p class="rp-warning">Your selection or context changed. The editable draft is preserved; update it, then confirm that it reflects the current inputs.</p>'+btn('Draft reflects current inputs','confirm-draft'):''}</div><label class="rp-field">Editable plan<textarea class="rp-draft-text" rows="18" maxlength="60000" data-rp-field="draft">${esc(s.draft)}</textarea></label><section class="rp-approval"><h3>${valid?'Client validation recorded':s.status==='validated'?'Plan changed — approval needs review':s.status==='review'?'Awaiting client approval':'Prepare for client review'}</h3><p>Generating a plan or moving to the next stage does not record approval.</p><div class="rp-fields"><label>Client / decision maker<input maxlength="300" data-rp-field="client" value="${esc(s.client)}"></label><label>Approval date<input type="date" min="1900-01-01" max="2100-12-31" data-rp-field="date" value="${esc(s.date)}"></label></div><label class="rp-field">Approval reference (optional)<input maxlength="2000" data-rp-field="approvalReference" value="${esc(s.approvalReference)}" placeholder="Meeting note or approved record"></label><div class="rp-draft-actions">${btn('Ready for client review','review')}${btn('Record client validation','validate','','primary')}</div><p id="rp-approval-notice" role="status">${valid?'Recorded for the current plan. Later material changes require review.':''}</p></section>`:''}`}</section>`;}
+    function draftPanel(model,items,missing){const p=project(),s=state(),sample=sampling(p),stale=s.draft&&s.draftSignature!==signature(p),valid=approved(p);return `<section id="rp-plan-draft" class="rp-draft" tabindex="-1"><h2>Your research plan draft</h2>${coverageReview(model,items,missing)}${questionPanel(p)}${targetPreview(sample)}${effortPreview(effort(p,model,sample))}${items.length||s.draft||s.notes||scopeGuidance(p)?.field==='rp-notes'?`<label class="rp-field">Planning notes (optional)<textarea rows="2" maxlength="8000" id="rp-notes" data-rp-field="notes" placeholder="Recruitment route, proposed measures, ownership, timing or agreed limitations">${esc(s.notes)}</textarea></label>`:''}${!items.length&&!s.draft?'<p>Choose activities to build a draft.</p>':`<h3>Research plan</h3><div class="rp-draft-actions">${btn(s.draft?'Generate updated draft':'Generate plan draft','generate','','primary')}${s.previousDraft?btn('Restore previous draft','restore-draft','','quiet'):''}${s.draft?btn('Download plan (.md)','download'):''}</div>${s.draft?`<div id="rp-draft-notice">${stale?'<p class="rp-warning">Your selection or context changed. The editable draft is preserved; update it, then confirm that it reflects the current inputs.</p>'+btn('Draft reflects current inputs','confirm-draft'):''}</div><label class="rp-field">Editable plan<textarea class="rp-draft-text" rows="18" maxlength="60000" data-rp-field="draft">${esc(s.draft)}</textarea></label><section class="rp-approval"><h3>${valid?'Client validation recorded':s.status==='validated'?'Plan changed — approval needs review':s.status==='review'?'Awaiting client approval':'Prepare for client review'}</h3><p>Generating a plan or moving to the next stage does not record approval.</p><div class="rp-fields"><label>Client / decision maker<input maxlength="300" data-rp-field="client" value="${esc(s.client)}"></label><label>Approval date<input type="date" min="1900-01-01" max="2100-12-31" data-rp-field="date" value="${esc(s.date)}"></label></div><label class="rp-field">Approval reference (optional)<input maxlength="2000" data-rp-field="approvalReference" value="${esc(s.approvalReference)}" placeholder="Meeting note or approved record"></label><div class="rp-draft-actions">${btn('Ready for client review','review')}${btn('Record client validation','validate','','primary')}</div><p id="rp-approval-notice" role="status">${valid?'Recorded for the current plan. Later material changes require review.':''}</p></section>`:''}`}</section>`;}
     function page() {
       const p=project(),model=recommendations(p),selected=selection(p);
       const items=selected.map(id=>model.items.find(a=>a.id===id));
-      const missing=items.length?coverageGroups(model,items,gaps(p)):[];
+      const missing=coverageGroups(model,items,items.length?gaps(p):[]);
       const previous=new Map([...document.querySelectorAll('.rp-page details[id]')].map(el=>[el.id,el.open]));
       $('#main').innerHTML=`<article class="rp-page" style="--color:#3f7b65;--tint:#edf5ee">
         <a class="back-link" href="#overview">All stages</a>
@@ -1179,7 +1204,7 @@ window.createKickoffFeature = function(api) {
         }).join('')}</section>${cart(model,items,missing)}</div>${draftPanel(model,items,missing)}${stageNavigation('plan')}</article>`;
       for(const [id,open] of previous){const details=document.getElementById(id);if(details)details.open=open;}
     }
-    function markdown(){const p=project(),s=state(),model=recommendations(p),selected=selection(p),sample=sampling(p),estimate=effort(p,model,sample),c=p.context;return `# Research plan — ${c.name}\n\nStatus: ${approved(p)?'Client validated':s.status==='validated'?'Approval needs review':s.status==='review'?'Awaiting client approval':'Draft'}\n\n## Decision\n\n${sharedQuestions(p).decision||'[Confirm the decision.]'}\n\n## Research questions\n\n${sharedQuestions(p).questions||'[Add the questions to answer.]'}\n\n## Context and scope\n\n${briefText(p)}\n- Project size: ${c.size||'Unknown'}\n- Decision priority: ${c.criticality||'Unknown'}\n\nProblem: ${c.problem||'[See framing context below.]'}\n\n## Planned activities\n\n${selected.map(id=>{const a=model.items.find(a=>a.id===id);return `### ${a.title}\n\n- Value: ${label[a.level]}\n- Why: ${a.reason}\n- Expected output: ${a.output}\n${a.condition?'- Prerequisite: '+a.condition+'\n':''}`;}).join('\n')||'[No activities selected.]'}\n\n## Participants and recruitment\n\n${p.profiles.map(pr=>`- ${pr.name}: full population ${pr.population??'not entered'}, available for research ${availability(pr)}. ${groupSummary(p,pr).label}. ${pr.description||''}`).join('\n')||'[Identify relevant user groups, access and recruitment route.]'}\n\nCounts are per group. Review overlap before combining counts.\n\n${sample.rows.map(row=>`### ${row.title}\n\n${row.groups.map(group=>'- '+group.name+' · '+targetLine(group)).join('\n')}`).join('\n\n')}\n\n${sample.notes.join('\n\n')}\n\nRecruitment / screening owner and route: [Confirm].\n\n## Measurement and analysis approach\n\n${framing(p,'success').join('\n')||'[Define relevant measures, baseline and analysis approach.]'}\n\n${selected.includes('statistics')?'Review sampling, segments, effect size / precision, power where relevant and analysis assumptions with UXR. Statistical tests and p-values apply only when suitable for the question and data.':'Specify how the selected evidence will be analysed; do not infer population-level or causal claims from an unsuitable design.'}\n\n## Research effort\n\n${estimate.rows.length?`${estimate.partial?'At least ':''}${dayLabel(estimate.days)}.\n\n${effortLines(estimate).map(([title,line])=>'- '+title+': '+line).join('\n')}\n\n${effortRule} ${estimate.partial?'Some participant counts are still missing. ':''}${estimate.conditional?'Confirm prerequisites before committing this effort.':''}`:'[Choose activities to estimate effort.]'}\n\n## Timing, ownership and feasibility\n\nFinish / decision date: ${c.finishDate||'[Confirm]'}\n\n${[c.timing,c.organisation,c.cadence,p.kickoff?.limited?.effort,p.kickoff?.alignment?.deadline].filter(Boolean).join(' · ')}\n\nActivity owners, recruitment lead time, preparation, analysis and restitution time: [Confirm].\n\n## Evidence gaps and limitations\n\n${reviewText()||'Review segment coverage, recruitment bias and the claims this design can support.'}\n\n## Planning notes\n\n${s.notes||'[Add any agreed scope, measures or limitations.]'}\n\n## Client review\n\nClient: ${s.client||'[Not recorded]'}\nApproval date: ${s.date||'[Not recorded]'}\nReference: ${s.approvalReference||'[Not recorded]'}\n\n## Context carried from earlier steps\n\n${Object.entries(sectionNames).map(([id,title])=>{const rows=framing(p,id);return rows.length?`### ${title}\n\n${rows.map(x=>'- '+x).join('\n')}\n`:'';}).join('\n')}\n${Object.values(p.readiness||{}).length?'Readiness constraints: '+[c.access,c.constraint,p.readiness?.constraintNote,p.readiness?.decisionNote].filter(Boolean).join(' · '):''}\n\n${p.kickoff?.mandate?.draft?'### Design mandate\n\n'+p.kickoff.mandate.draft:''}\n\nResearch Planning defines the work; selection does not mean an activity has been completed.\n`;}
+    function markdown(){const p=project(),s=state(),model=recommendations(p),selected=selection(p),sample=sampling(p),estimate=effort(p,model,sample),c=p.context;return `# Research plan — ${c.name}\n\nStatus: ${approved(p)?'Client validated':s.status==='validated'?'Approval needs review':s.status==='review'?'Awaiting client approval':'Draft'}\n\n## Coverage guidance\n\n${reviewText()||'Check that the planned activities reach the right people and cover the tasks that matter for this decision.'}\n\n## Decision\n\n${sharedQuestions(p).decision||'[Confirm the decision.]'}\n\n## Research questions\n\n${sharedQuestions(p).questions||'[Add the questions to answer.]'}\n\n## Context and scope\n\n${briefText(p)}\n- Project size: ${c.size||'Unknown'}\n- Decision priority: ${c.criticality||'Unknown'}\n\nProblem: ${c.problem||'[See framing context below.]'}\n\n## Planned activities\n\n${selected.map(id=>{const a=model.items.find(a=>a.id===id);return `### ${a.title}\n\n- Value: ${label[a.level]}\n- Why: ${a.reason}\n- Expected output: ${a.output}\n${a.condition?'- Prerequisite: '+a.condition+'\n':''}`;}).join('\n')||'[No activities selected.]'}\n\n## Participants and recruitment\n\n${p.profiles.map(pr=>`- ${pr.name}: full population ${pr.population??'not entered'}, available for research ${availability(pr)}. ${groupSummary(p,pr).label}. ${pr.description||''}`).join('\n')||'[Identify relevant user groups, access and recruitment route.]'}\n\nCounts are per group. Review overlap before combining counts.\n\n${sample.rows.map(row=>`### ${row.title}\n\n${row.groups.map(group=>'- '+group.name+' · '+targetLine(group)).join('\n')}`).join('\n\n')}\n\n${sample.notes.join('\n\n')}\n\nRecruitment / screening owner and route: [Confirm].\n\n## Measurement and analysis approach\n\n${framing(p,'success').join('\n')||'[Define relevant measures, baseline and analysis approach.]'}\n\n${selected.includes('statistics')?'Review sampling, segments, effect size / precision, power where relevant and analysis assumptions with UXR. Statistical tests and p-values apply only when suitable for the question and data.':'Specify how the selected evidence will be analysed; do not infer population-level or causal claims from an unsuitable design.'}\n\n## Research effort\n\n${estimate.rows.length?`${estimate.partial?'At least ':''}${dayLabel(estimate.days)}.\n\n${effortLines(estimate).map(([title,line])=>'- '+title+': '+line).join('\n')}\n\n${effortRule} ${estimate.partial?'Some participant counts are still missing. ':''}${estimate.conditional?'Confirm prerequisites before committing this effort.':''}`:'[Choose activities to estimate effort.]'}\n\n## Timing, ownership and feasibility\n\nFinish / decision date: ${c.finishDate||'[Confirm]'}\n\n${[c.timing,c.organisation,c.cadence,p.kickoff?.limited?.effort,p.kickoff?.alignment?.deadline].filter(Boolean).join(' · ')}\n\nActivity owners, recruitment lead time, preparation, analysis and restitution time: [Confirm].\n\n## Planning notes\n\n${s.notes||'[Add any agreed scope, measures or limitations.]'}\n\n## Client review\n\nClient: ${s.client||'[Not recorded]'}\nApproval date: ${s.date||'[Not recorded]'}\nReference: ${s.approvalReference||'[Not recorded]'}\n\n## Context carried from earlier steps\n\n${Object.entries(sectionNames).map(([id,title])=>{const rows=framing(p,id);return rows.length?`### ${title}\n\n${rows.map(x=>'- '+x).join('\n')}\n`:'';}).join('\n')}\n${Object.values(p.readiness||{}).length?'Readiness constraints: '+[c.access,c.constraint,p.readiness?.constraintNote,p.readiness?.decisionNote].filter(Boolean).join(' · '):''}\n\n${p.kickoff?.mandate?.draft?'### Design mandate\n\n'+p.kickoff.mandate.draft:''}\n\nResearch Planning defines the work; selection does not mean an activity has been completed.\n`;}
     function action(name,id){if(!name.startsWith('rp-'))return false;
       if(name==='rp-pack'){
         const pack=recommendations(project()).packs[id];
@@ -1264,7 +1289,18 @@ window.createKickoffFeature = function(api) {
         const status=$('#rp-approval-notice');if(status)status.textContent='Changes saved. Review the current draft and approval details.';const notice=$('#rp-draft-notice');if(notice&&state().draft&&state().draftSignature!==signature(project()))notice.innerHTML='<p class="rp-warning">Plan inputs changed. Update the draft, then confirm it reflects current inputs.</p>'+btn('Draft reflects current inputs','confirm-draft');const heading=$('.rp-approval h3');if(heading&&!approved(project()))heading.textContent='Review draft and client approval';return true;}
       return false;
     }
-    function exportMarkdown(){const p=project(),s=state(),status=approved(p)?'Client validated':s.status==='review'?'Awaiting client approval / review':'Draft / approval needs review';return (s.draft||markdown()).replace(/^Status: .*$/m,'Status: '+status)+`\n\n---\nCurrent review status: ${approved(p)?'Client validated':s.status==='review'?'Awaiting client approval / review':'Draft / approval needs review'}.\n${s.draft&&s.draftSignature!==signature(p)?'WARNING: Plan inputs changed after this draft was generated.\n':''}Current evidence limitations:\n${reviewText()||'Review coverage and intended claims.'}\n`;}
+    function exportMarkdown(){
+      const p=project(),s=state(),status=approved(p)?'Client validated':s.status==='review'?'Awaiting client approval / review':'Draft / approval needs review';
+      const draft=(s.draft||markdown()).replace(/^Status: .*$/m,'Status: '+status);
+      const stale=s.draft&&s.draftSignature!==signature(p);
+      const current=reviewText()||'Check that the planned activities reach the right people and cover the tasks that matter for this decision.';
+      const footer=`\n\n---\nCurrent review status: ${status}.\n`;
+      // Preserve the saved body verbatim. Attach current guidance only if the
+      // draft predates this layout, has different guidance or needs review.
+      if(!stale&&draft.includes(`## Coverage guidance\n\n${current}`))return draft+footer;
+      return draft+footer+(stale?'WARNING: Plan inputs changed after this draft was generated.\n':'')+
+        `Current evidence limitations:\n${current}\n`;
+    }
     return {page,action,onInput,clean,changeField,countInputs,assessment,briefForm,readBrief,updatePrimary,sharedQuestions,briefText,markdown:exportMarkdown,approved:()=>approved(project())};
   };
 })();

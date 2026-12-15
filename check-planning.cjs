@@ -69,7 +69,7 @@ const activity=(app,id,checked)=>app.listeners.change({target:{dataset:{rpActivi
   input(discovery,{rpContext:'size'},'large');assert.equal(engine.approved(current(discovery)),false);assert.match(discovery.get('#main').innerHTML,/approval needs review|approval details|approval needs|approval needs review/i);
   const keptDraft=current(discovery).researchPlanning.draft;discovery.clickAction('rp-validate');assert.equal(engine.approved(current(discovery)),false);assert.equal(current(discovery).researchPlanning.draft,keptDraft);
   discovery.clickAction('rp-confirm-draft');discovery.clickAction('rp-validate');assert.equal(engine.approved(current(discovery)),true,'An explicit updated-draft review enables fresh validation');
-  discovery.clickAction('rp-download');const plan=await discovery.downloads.at(-1).text();assert.match(plan,/Status: Client validated/);assert.match(plan,/Current evidence limitations/);
+  discovery.clickAction('rp-download');const plan=await discovery.downloads.at(-1).text();assert.match(plan,/Status: Client validated/);assert.match(plan,/## Coverage guidance/);
   discovery.get('#downloadBackup').events.click();const backup=await discovery.downloads.at(-1).text();assert.equal(JSON.parse(backup).version,5);
   const restored=boot();await restored.get('#importFile').events.change({target:{files:[{size:backup.length,text:async()=>backup}],value:'planning.json'}});
   assert.deepEqual(current(restored).researchPlanning,current(discovery).researchPlanning);assert.equal(current(restored).context.criticality,'high');assert.equal(engine.approved(current(restored)),true,'Validation remains valid across a project round-trip');
@@ -188,6 +188,43 @@ const activity=(app,id,checked)=>app.listeners.change({target:{dataset:{rpActivi
   assert.equal(engine.sampling(current(effortApp)).rows[0].groups[0].saved,12);
   effortApp.clickAction('rp-auto-count','0');
   assert.equal(engine.sampling(current(effortApp)).rows[0].groups[0].saved,null);
+  const checkFirst=html=>{
+    const draft=html.slice(html.indexOf('id="rp-plan-draft"'));
+    assert.ok(draft.includes('id="rp-coverage"')&&draft.indexOf('id="rp-coverage"')<draft.indexOf('<h3>Research questions</h3>'));
+    assert.doesNotMatch(draft,/A constrained approach is recorded/);
+  };
+  generic.navigate('#phase/plan');checkFirst(generic.get('#main').innerHTML);
+  for(const [constraint,extra,field,example] of [
+    ['partial',{},'decision','Ask the product owner'],
+    ['locked',{},'questions','correct a mistake'],
+    ['open',{kickoff:{routeDecision:'limited'}},'notes','tasks or groups you will leave out']
+  ]){
+    const guided=seeded({constraint},[],extra);
+    guided.navigate('#phase/plan');
+    const page=()=>guided.get('#main').innerHTML;
+    checkFirst(page());
+    assert.ok(page().includes('data-scroll="rp-'+field+'"')&&page().includes('id="rp-'+field+'"'),field);
+    activity(guided,'secondary',true);
+    checkFirst(page());assert.ok(page().includes(example));
+    guided.clickAction('rp-generate');
+    const draft=current(guided).researchPlanning.draft;
+    assert.equal(draft.match(/^## .*$/m)[0],'## Coverage guidance');
+    assert.ok(draft.includes(example));
+    guided.clickAction('rp-download');
+    const exported=await guided.downloads.at(-1).text();
+    assert.equal(exported.match(/^## .*$/m)[0],'## Coverage guidance');
+    assert.equal(exported.split(example).length,2,'Current guidance appears only once');
+    input(guided,{rpContext:'criticality'},'high');
+    guided.clickAction('rp-download');
+    assert.match(await guided.downloads.at(-1).text(),/WARNING: Plan inputs changed[\s\S]*Current evidence limitations/);
+  }
+  const stopped=seeded({constraint:'locked'},[],{kickoff:{routeDecision:'stop'}});
+  stopped.navigate('#phase/plan');
+  assert.doesNotMatch(stopped.get('#main').innerHTML,/correct a mistake/);
+  const oldDraft='## Prior notes\nSaved plan with manual edits';
+  const keep=seeded({constraint:'partial'},[],{researchPlanning:{draft:oldDraft}});
+  keep.navigate('#phase/plan');assert.equal(current(keep).researchPlanning.draft,oldDraft);
+  console.log('PASS: coverage first before and after selection, specific links for fixed decisions, agreed solutions and limited scope, stopped routes, Markdown order and saved edits.');
   console.log('PASS: decision examples, per-method estimates, explicit unknown versus blank versus zero, critical shortfall, small groups, old counts, effort and backup.');
   console.log('PASS: shared brief, multi-task and multi-material recommendations, sprint conditions, advisory links, shared questions, day formulas, quarter-day minimum, version 4 rates and version 5 round-trip.');
   console.log('PASS: generic entry, pack editing, actual task coverage, critical/large/blocked scenarios, access 0 versus unknown, missing material, preserved choices, draft edits, explicit client approval, stale approval, failed-save rollback, legacy selections and JSON v5 round-trip.');

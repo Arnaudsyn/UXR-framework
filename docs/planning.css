@@ -93,3 +93,6 @@
 .rp-assessment{display:grid;gap:4px;padding:12px 14px;background:#eff6f2;color:#234c38;border-radius:8px;line-height:1.45;font-size:.94rem;margin:10px 0}
 .rp-assessment.review{background:#fff5e5;color:#754315}
 @media(max-width:600px){.rp-counts{grid-template-columns:1fr}.rp-counts label{font-size:.92rem}}
+
+.rp-issues a[data-scroll]{display:inline-block;margin-top:6px;color:#473596;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+#rp-decision,#rp-questions,#rp-notes{scroll-margin-top:calc(var(--header-height,80px) + 60px)}
